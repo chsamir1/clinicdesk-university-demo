@@ -12,6 +12,8 @@ Built from *ClinicDesk Software Requirements and Test Specification v3.2* (Group
 
 Only fake data is used for tests and the demo (N-R06).
 
+**Windows local demonstration:** follow [START-LOCAL.md](START-LOCAL.md) for the Docker-based laptop setup, port 5180, verified synthetic test flows and environment-variable instructions. The hosted architecture below is a reference; the local university demo does not require Oracle or GCP hosting.
+
 ## Architecture
 
 ```mermaid
@@ -70,7 +72,7 @@ npm run dev                   # open the address Vite prints
 ## Tests
 
 ```bash
-cd api && npm test            # 102 unit and API tests on an in-memory MongoDB
+cd api && npm test            # unit and API tests on an in-memory MongoDB
 cd api && npm run lint
 cd web && npm run lint && npm run check:tokens && npm run build && npm run check:budget
 cd web && E2E_BASE_URL=<site> npx playwright test     # booking path, role checks, screenshots

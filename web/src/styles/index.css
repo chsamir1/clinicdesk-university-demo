@@ -263,7 +263,7 @@
   .mobilelink[aria-current='page'] { font-weight: 700; color: var(--clinic-teal); }
   .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--surface); box-shadow: 0 -6px 24px rgba(19, 48, 45, 0.08); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg); padding-bottom: env(safe-area-inset-bottom); }
   .tabbar ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 64px; color: var(--muted-ink); text-decoration: none; font-size: 12px; font-weight: 700; }
+  .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 64px; min-width: 24px; position: relative; color: var(--muted-ink); text-decoration: none; font-size: 12px; font-weight: 700; }
   .tabbar a[aria-current='page'] { color: var(--clinic-teal); }
   .tabbar .tab-book { width: 48px; height: 48px; margin-top: -22px; border-radius: var(--radius-pill); background: var(--clinic-teal); color: var(--surface); display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-lift); }
   .site-footer { background: var(--ink); color: var(--paper); }
@@ -430,3 +430,18 @@
   a { color: var(--print-ink) !important; text-decoration: none !important; }
 }
 .print-only { display: none; }
+
+/* The chat launcher must not cover the phone's navigation or booking bar. */
+.clinic-chat-trigger {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 40;
+  min-height: 48px;
+  min-width: 48px;
+  border-radius: 999px;
+  box-shadow: 0 5px 18px rgba(15, 35, 55, 0.18);
+}
+@media (max-width: 767px) {
+  .clinic-chat-trigger { bottom: calc(88px + env(safe-area-inset-bottom)); }
+}
