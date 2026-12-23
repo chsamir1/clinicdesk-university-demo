@@ -1,0 +1,153 @@
+{
+  "name": "ClinicDesk Local: Read-only MCP",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "clinicdesk-local-readonly",
+        "authentication": "bearerAuth"
+      },
+      "id": "41f3507b-7c4a-4966-8103-0f20cfb6da0e",
+      "name": "MCP Server Trigger",
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2,
+      "position": [
+        400,
+        0
+      ],
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "REPLACE_WITH_LOCAL_CREDENTIAL_ID",
+          "name": "Select local httpBearerAuth credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Clinic name, address, phone, opening hours, open-now status, booking rules and FAQ.",
+        "method": "GET",
+        "url": "http://local-api:4000/api/bot/clinic",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "1dd64bfb-8707-43f7-a5ca-a218f86d4cd6",
+      "name": "get_clinic_info",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_LOCAL_CREDENTIAL_ID",
+          "name": "Select local httpHeaderAuth credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Active doctors with id, name, specialty, fee and weekly hours (PKT).",
+        "method": "GET",
+        "url": "http://local-api:4000/api/bot/doctors",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "6de38d0d-30eb-4305-aae7-ffd5325a7606",
+      "name": "list_doctors",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        160,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_LOCAL_CREDENTIAL_ID",
+          "name": "Select local httpHeaderAuth credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Free slots for one doctor on one date. Returns start (ISO UTC) and label (PKT).",
+        "method": "GET",
+        "url": "http://local-api:4000/api/bot/availability",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "doctorId",
+              "value": "={{ $fromAI('doctorId', 'Doctor id from list_doctors', 'string') }}"
+            },
+            {
+              "name": "date",
+              "value": "={{ $fromAI('date', 'Date in YYYY-MM-DD (PKT)', 'string') }}"
+            }
+          ]
+        }
+      },
+      "id": "d820056a-bbfe-4e77-9def-e1aa9fbe3966",
+      "name": "get_availability",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_LOCAL_CREDENTIAL_ID",
+          "name": "Select local httpHeaderAuth credential"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "get_clinic_info": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "list_doctors": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_availability": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}

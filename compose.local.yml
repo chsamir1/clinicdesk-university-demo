@@ -1,0 +1,44 @@
+name: clinicdesk-local
+services:
+  local-mongo:
+    image: mongo:7
+    profiles: [offline]
+    networks: [backend]
+    volumes: [local-mongo-data:/data/db]
+    command: ['mongod','--wiredTigerCacheSizeGB','0.25']
+    healthcheck:
+      test: ["CMD","mongosh","--quiet","--eval","db.adminCommand({ping:1}).ok"]
+      interval: 10s
+      timeout: 25s
+      retries: 15
+  local-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.local-api
+    env_file: .env.local
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      COOKIE_SECURE: "false"
+      CORS_ORIGIN: http://localhost:5180
+      PUBLIC_SITE_URL: http://localhost:5180
+      DEMO_MODE: "true"
+      MAIL_DEV_OUTBOX: "true"
+    volumes: [local-uploads:/app/uploads]
+    networks: [backend, web]
+  local-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.local-web
+      args:
+        VITE_CHATWOOT_TOKEN: ${LOCAL_CHATWOOT_WIDGET_TOKEN:-}
+    depends_on: [local-api]
+    ports: ["127.0.0.1:5180:8080"]
+    networks: [web]
+networks:
+  web: {}
+  backend:
+    internal: true
+volumes:
+  local-mongo-data: {}
+  local-uploads: {}

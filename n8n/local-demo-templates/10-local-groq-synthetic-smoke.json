@@ -1,0 +1,134 @@
+{
+  "name": "ClinicDesk Local: private Groq + MCP synthetic smoke",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinicdesk-local-groq-smoke",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "303758ca-ac61-41f3-b877-528c16f0a3c4",
+      "name": "Private synthetic test",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Select local httpHeaderAuth credential",
+          "id": "REPLACE_WITH_LOCAL_CREDENTIAL_ID"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "Use list_doctors and tell me the names of up to three fictional ClinicDesk demo doctors. Only use the tool results.",
+        "options": {
+          "systemMessage": "You are operating a synthetic localhost clinic demonstration, not giving medical advice. The doctor roster is fictional. Use only the read-only clinic tools. Do not infer or invent names. Do not ask for any personal information. Reply in at most 55 words.",
+          "maxIterations": 4
+        }
+      },
+      "id": "40aeaece-62e0-4b60-8ce6-918ccbb025db",
+      "name": "Read-only clinic demo assistant",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        270,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-20b",
+        "options": {
+          "maxTokensToSample": 400,
+          "temperature": 0.2
+        }
+      },
+      "id": "d87f0b13-8a5e-46de-bd18-1041d1a74d42",
+      "name": "Groq demo credential",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        180,
+        245
+      ],
+      "credentials": {
+        "groqApi": {
+          "name": "Select local groqApi credential",
+          "id": "REPLACE_WITH_LOCAL_CREDENTIAL_ID"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "endpointUrl": "http://n8n:5678/mcp/clinicdesk-local-readonly",
+        "serverTransport": "httpStreamable",
+        "authentication": "bearerAuth",
+        "include": "all"
+      },
+      "id": "ede0319e-fc76-4f92-92b8-eada4290ecd5",
+      "name": "Local read-only clinic MCP",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.1,
+      "position": [
+        360,
+        245
+      ],
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "REPLACE_WITH_LOCAL_CREDENTIAL_ID",
+          "name": "Select local httpBearerAuth credential"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Private synthetic test": {
+      "main": [
+        [
+          {
+            "node": "Read-only clinic demo assistant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Local read-only clinic MCP": {
+      "ai_tool": [
+        [
+          {
+            "node": "Read-only clinic demo assistant",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq demo credential": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Read-only clinic demo assistant",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  }
+}

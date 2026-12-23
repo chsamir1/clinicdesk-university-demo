@@ -1,0 +1,219 @@
+{
+  "name": "ClinicDesk 05: copy chat media to Cloudinary",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinicdesk-chat-media",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "a9102ca5-8b7d-4f75-97e8-9c36e929c8b5",
+      "name": "Chatwoot webhook (media)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "bcfac42f-1e0a-47c6-bee5-2298547f93ec"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst b = $input.first().json.body || {};\nif (b.event !== 'message_created' || b.message_type !== 'incoming') return [];\nreturn (b.attachments || [])\n  .filter((a) => ['image', 'audio'].includes(a.file_type))\n  .map((a) => ({ json: { url: a.data_url, type: a.file_type, conversationId: b.conversation?.id, accountId: b.account?.id } }));\n"
+      },
+      "id": "b15ac0c5-5891-4803-b5f4-4ea5fc482552",
+      "name": "Media attachments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Signed upload (no unsigned preset, I-R06). Keys come from the n8n credential/env, not from prompts.\nconst crypto = require('crypto');\nconst secret = $env.CLOUDINARY_API_SECRET;\nreturn $input.all().map((i) => {\n  const timestamp = Math.floor(Date.now() / 1000);\n  const public_id = crypto.randomBytes(12).toString('hex');\n  const folder = 'clinicdesk/chat-media';\n  const toSign = `folder=${folder}&public_id=${public_id}&timestamp=${timestamp}`;\n  const signature = crypto.createHash('sha1').update(toSign + secret).digest('hex');\n  return { json: { ...i.json, timestamp, public_id, folder, signature, api_key: $env.CLOUDINARY_API_KEY, resource: i.json.type === 'audio' ? 'video' : 'image' } };\n});\n"
+      },
+      "id": "53548fd0-8dfc-400b-8fd1-1c044965fb2c",
+      "name": "Sign Cloudinary upload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.cloudinary.com/v1_1/{{ $env.CLOUDINARY_CLOUD_NAME }}/{{ $json.resource }}/upload",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "file",
+              "value": "={{ $json.url }}"
+            },
+            {
+              "name": "api_key",
+              "value": "={{ $json.api_key }}"
+            },
+            {
+              "name": "timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "public_id",
+              "value": "={{ $json.public_id }}"
+            },
+            {
+              "name": "folder",
+              "value": "={{ $json.folder }}"
+            },
+            {
+              "name": "signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4284dd48-465c-46b8-86cb-f6bd59270c9f",
+      "name": "Upload to Cloudinary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CLINICDESK_API_URL }}/api/internal/chat-media",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ conversationId: String($('Sign Cloudinary upload').item.json.conversationId), publicId: $json.public_id, url: $json.secure_url, bytes: $json.bytes, mime: $json.resource_type + '/' + $json.format, resourceType: $json.resource_type }) }}"
+      },
+      "id": "2e0126b1-454c-4868-ba83-ac227532d44c",
+      "name": "Record in API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_internal_key",
+          "name": "ClinicDesk INTERNAL_API_KEY (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_INTERNAL_URL }}/api/v1/accounts/{{ $('Sign Cloudinary upload').item.json.accountId }}/conversations/{{ $('Sign Cloudinary upload').item.json.conversationId }}/messages",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: 'Media copied: ' + $('Upload to Cloudinary').item.json.secure_url, message_type: 'outgoing', private: true }) }}"
+      },
+      "id": "a7da8a24-42e0-40b2-9182-01fa98275e05",
+      "name": "Private note with link",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_chatwoot_token",
+          "name": "Chatwoot (api_access_token)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Chatwoot webhook (media)": {
+      "main": [
+        [
+          {
+            "node": "Media attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Media attachments": {
+      "main": [
+        [
+          {
+            "node": "Sign Cloudinary upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Cloudinary upload": {
+      "main": [
+        [
+          {
+            "node": "Upload to Cloudinary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Cloudinary": {
+      "main": [
+        [
+          {
+            "node": "Record in API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record in API": {
+      "main": [
+        [
+          {
+            "node": "Private note with link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Copies WhatsApp voice notes and images from Chatwoot to clinicdesk/chat-media and adds the link as a private note. Set CLOUDINARY_* as n8n environment values on the VM."
+  },
+  "tags": [
+    {
+      "name": "clinicdesk"
+    }
+  ]
+}

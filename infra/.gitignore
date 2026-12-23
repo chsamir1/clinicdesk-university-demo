@@ -1,0 +1,4 @@
+.env
+caddy/certs/*
+!caddy/certs/.gitkeep
+backups/

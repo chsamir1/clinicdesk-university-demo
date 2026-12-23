@@ -1,0 +1,11 @@
+:8080 {
+  @backend path /api /api/*
+  handle @backend {
+    reverse_proxy local-api:4000
+  }
+  handle {
+    root * /srv
+    try_files {path} /index.html
+    file_server
+  }
+}

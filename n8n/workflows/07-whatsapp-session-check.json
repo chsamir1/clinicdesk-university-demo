@@ -1,0 +1,227 @@
+{
+  "name": "ClinicDesk 07: WhatsApp session check",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "46a4c20b-22c3-45e1-ba6b-77892de7b069",
+      "name": "Every 10 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.WAHA_INTERNAL_URL }}/api/sessions/default",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "f8a8b03f-d555-43bf-b088-d0fb1a8aebe2",
+      "name": "WAHA session status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_waha_key",
+          "name": "WAHA (X-Api-Key)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst store = $getWorkflowStaticData('global');\nconst status = $input.first().json.status || 'UNKNOWN';\nconst working = status === 'WORKING';\nconst now = Date.now();\nconst alert = !working && (!store.lastAlert || now - store.lastAlert > 3600000);\nif (alert) store.lastAlert = now;\nif (working) store.lastAlert = 0;\nreturn alert ? [{ json: { status } }] : [];\n"
+      },
+      "id": "4aa8aac7-9f83-4c72-8188-572d04483544",
+      "name": "Down and not alerted?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.brevo.com/v3/smtp/email",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sender: { email: $env.MAIL_FROM, name: 'ClinicDesk monitor' }, to: [{ email: $env.ADMIN_ALERT_EMAIL }], subject: 'WhatsApp session is down', textContent: 'The WAHA WhatsApp session status is ' + $json.status + '. Web chat still works. Open the WAHA dashboard inside the VM and scan the QR code again.' }) }}"
+      },
+      "id": "18905455-5c25-4f4f-a10f-f4bb2c589854",
+      "name": "Email the admin",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_brevo_key",
+          "name": "Brevo (api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "clinicdesk-whatsapp-status",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "9f4b008f-87e8-4ecc-9620-fd0ceb16500d",
+      "name": "Status webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        240
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_n8n_webhook_key",
+          "name": "n8n webhook key (x-api-key = N8N_WEBHOOK_KEY)"
+        }
+      },
+      "webhookId": "ee441c1b-6974-4a14-9070-84597e84bfe7"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.WAHA_INTERNAL_URL }}/api/sessions/default",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "27055352-4daf-4e20-95bc-4b9ff963f287",
+      "name": "WAHA status (for status page)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        240
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_waha_key",
+          "name": "WAHA (X-Api-Key)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ working: $json.status === 'WORKING' }) }}",
+        "options": {
+          "responseCode": "={{ $json.status === 'WORKING' ? 200 : 503 }}"
+        }
+      },
+      "id": "2ebc6f07-69e8-4d20-b858-e482096dfb49",
+      "name": "Answer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Every 10 minutes": {
+      "main": [
+        [
+          {
+            "node": "WAHA session status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAHA session status": {
+      "main": [
+        [
+          {
+            "node": "Down and not alerted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Down and not alerted?": {
+      "main": [
+        [
+          {
+            "node": "Email the admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status webhook": {
+      "main": [
+        [
+          {
+            "node": "WAHA status (for status page)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAHA status (for status page)": {
+      "main": [
+        [
+          {
+            "node": "Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Emails the admin within 15 minutes when the WhatsApp session drops (K-R10). Also answers WHATSAPP_STATUS_URL for the public status page (Q-R04)."
+  },
+  "tags": [
+    {
+      "name": "clinicdesk"
+    }
+  ]
+}

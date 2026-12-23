@@ -1,0 +1,335 @@
+{
+  "name": "ClinicDesk Local: isolated synthetic booking lifecycle (test only)",
+  "id": "ClDeskFixtureBot1",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinicdesk-local-bot-fixture-dec23",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "c6cffeef-6187-472e-87e3-fa5fbaa74f29",
+      "name": "Authenticated fixture webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "ClinicDesk localhost test key",
+          "id": "uipQhEYhvERlzhjf"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const b=$input.first().json.body||{};const cmds=['clinic','doctors','availability','book','yes','list','move','cancel','human'];if(!Object.keys(b).every(k=>['run','channel','command'].includes(k))||!/^fixture-[a-f0-9]{12}$/.test(String(b.run||''))||!['web','whatsapp'].includes(b.channel)||!cmds.includes(b.command))throw Error('Synthetic fixture protocol only');const d=$getWorkflowStaticData('global');d.runs=d.runs||{};const now=Date.now();for(const k of Object.keys(d.runs)){if(now-d.runs[k].seen>1800000)delete d.runs[k]}const s=d.runs[b.run]||(d.runs[b.run]={channel:b.channel,count:0,seen:now,ref:null,pending:null});if(s.channel!==b.channel||s.count>=20)throw Error('Fixture scope or rate limit');s.count++;s.seen=now;const day=new Date(now+5*3600000);day.setUTCDate(day.getUTCDate()+((1-day.getUTCDay()+7)%7||7));if(day.getTime()-now<2*86400000)day.setUTCDate(day.getUTCDate()+7);return[{json:{...b,first:s.count===1,date:day.toISOString().slice(0,10)}}];"
+      },
+      "id": "cc67091e-106c-47aa-a8e8-e9c43ab3e92c",
+      "name": "Fixture request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clinicdesk-bot-fixture-api-dec23:4000/api/bot/sessions",
+        "options": {
+          "timeout": 10000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({channel:$json.channel,phone:$json.channel==='web'?'03000000781':'03000000782'}) }}"
+      },
+      "id": "2f245348-b7e8-46eb-9e0b-fd433aac7123",
+      "name": "Open synthetic session",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ClDeskFixtureApi01",
+          "name": "ClinicDesk isolated fixture API (test only)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://clinicdesk-bot-fixture-api-dec23:4000/api/bot/doctors",
+        "options": {
+          "timeout": 10000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "c36dc3d7-36e3-45ba-bc2c-8a2dbe46b081",
+      "name": "Read fictional doctors",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ClDeskFixtureApi01",
+          "name": "ClinicDesk isolated fixture API (test only)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://clinicdesk-bot-fixture-api-dec23:4000/api/bot/availability?doctorId=' + $json.doctors[0].id + '&date=' + $('Fixture request').first().json.date }}",
+        "options": {
+          "timeout": 10000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "889fea22-540c-4668-b56f-e60489c4ce14",
+      "name": "Read fictional availability",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ClDeskFixtureApi01",
+          "name": "ClinicDesk isolated fixture API (test only)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const r=$('Fixture request').first().json,ds=$('Read fictional doctors').first().json.doctors,slots=$input.first().json.slots,d=ds[0],s=$getWorkflowStaticData('global').runs[r.run];if(!d||!Array.isArray(slots))throw Error('Fixture data unavailable');const pre=r.first?\"I am the clinic's automated assistant. I cannot give medical advice. Type human at any time to reach staff. \":\"\";const reply=t=>[{json:{execute:false,reply:pre+t}}];const exec=(path,method='GET',body={})=>[{json:{execute:true,path,method,body,run:r.run,pre}}];if(r.command==='clinic')return exec('/api/bot/clinic');if(r.command==='doctors')return reply(ds.map(x=>x.name).join(', '));if(r.command==='availability')return reply(d.name+' on '+r.date+': '+slots.slice(0,5).map(x=>x.label).join(', '));if(r.command==='human'){s.pending=null;return exec('/api/bot/handoff','POST',{summary:'Synthetic fixture requests staff help.'})}if(r.command==='list')return r.channel==='web'?reply('Please use My bookings on the website.'):exec('/api/bot/my-bookings');if(['move','cancel'].includes(r.command)&&r.channel==='web')return reply('Please use My bookings on the website. Website chat cannot change bookings.');if(r.command==='book'||r.command==='move'){if(r.command==='book'&&s.ref)return reply('Existing synthetic booking.');if(r.command==='move'&&!s.ref)return reply('No synthetic booking to move.');if(!slots[0])return reply('No free times. Ask staff for help.');s.pending={kind:r.command,doctorId:d.id,start:slots[0].start,at:Date.now()};return reply('Confirm '+d.name+' '+r.date+' '+slots[0].label+'. Reply yes to '+r.command+'.')}if(r.command==='cancel'){if(!s.ref||!s.booking)return reply('No synthetic booking to cancel.');s.pending={kind:'cancel',at:Date.now()};return reply('Confirm cancel '+s.booking.doctor+' '+s.booking.date+' '+s.booking.time+'. Reply yes.')}if(r.command==='yes'){let p=s.pending;s.pending=null;if(!p||Date.now()-p.at>300000)return reply('No pending action to confirm.');if(p.kind==='book')return exec('/api/bot/bookings','POST',{doctorId:p.doctorId,start:p.start,name:'Synthetic Fixture Patient',email:'fixture@example.test'});if(p.kind==='move'&&r.channel==='whatsapp'&&s.ref)return exec('/api/bot/bookings/'+s.ref+'/move','POST',{start:p.start});if(p.kind==='cancel'&&r.channel==='whatsapp'&&s.ref)return exec('/api/bot/bookings/'+s.ref+'/cancel','POST',{})}return reply('No operation was performed.');"
+      },
+      "id": "e905af1f-ae61-4624-9e78-f03b11754214",
+      "name": "Plan confirmed operation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "397f62fe-a972-4aa7-8579-8cf9834cce3c",
+              "leftValue": "={{ $json.execute }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "79592319-d153-4c48-ad1f-b45a7d27f065",
+      "name": "Requires API operation",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ 'http://clinicdesk-bot-fixture-api-dec23:4000' + $json.path }}",
+        "options": {
+          "timeout": 10000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": "={{ $json.method === \"POST\" }}",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-session-token",
+              "value": "={{ $('Open synthetic session').first().json.token }}"
+            }
+          ]
+        }
+      },
+      "id": "a856182b-dcde-483b-aaea-250f21755bd4",
+      "name": "Execute scoped operation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ClDeskFixtureApi01",
+          "name": "ClinicDesk isolated fixture API (test only)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const a=$('Plan confirmed operation').first().json,x=$input.first().json,s=$getWorkflowStaticData('global').runs[a.run];let t;if(a.path==='/api/bot/clinic')t=x.name+'. '+x.address+'. '+x.hours+' '+x.openNow;else if(a.path==='/api/bot/my-bookings')t=x.bookings.length?x.bookings.map(b=>b.reference+' '+b.doctor+' '+b.date+' '+b.time).join('; '):'No upcoming bookings.';else if(a.path==='/api/bot/handoff')t='Synthetic handoff to staff recorded.';else if(x.reference&&x.status){s.ref=x.status==='cancelled_by_patient'?null:x.reference;s.booking=s.ref?{doctor:x.doctor,date:x.date,time:x.time}:null;t=x.status+' '+x.reference+' '+x.doctor+' '+x.date+' '+x.time;}else throw Error('Unexpected API result; no success reply');return[{json:{reply:a.pre+t,result:{reference:x.reference||null,status:x.status||null,bookings:Array.isArray(x.bookings)?x.bookings.length:null,labelled:typeof x.labelled==='boolean'?x.labelled:null}}}];"
+      },
+      "id": "de0070a2-11b1-48e8-8d31-8bf5012994d3",
+      "name": "Render API result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:{reply:$input.first().json.reply}}];"
+      },
+      "id": "5b7cc97d-f4e9-4ca8-965f-178fa25aae33",
+      "name": "Render safe plan or refusal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Authenticated fixture webhook": {
+      "main": [
+        [
+          {
+            "node": "Fixture request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fixture request": {
+      "main": [
+        [
+          {
+            "node": "Open synthetic session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open synthetic session": {
+      "main": [
+        [
+          {
+            "node": "Read fictional doctors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read fictional doctors": {
+      "main": [
+        [
+          {
+            "node": "Read fictional availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read fictional availability": {
+      "main": [
+        [
+          {
+            "node": "Plan confirmed operation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan confirmed operation": {
+      "main": [
+        [
+          {
+            "node": "Requires API operation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Requires API operation": {
+      "main": [
+        [
+          {
+            "node": "Execute scoped operation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Render safe plan or refusal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute scoped operation": {
+      "main": [
+        [
+          {
+            "node": "Render API result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}

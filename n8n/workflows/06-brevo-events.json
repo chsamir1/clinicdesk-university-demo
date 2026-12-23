@@ -1,0 +1,242 @@
+{
+  "name": "ClinicDesk 06: Brevo email events",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinicdesk-brevo",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "5ba256a9-9703-45bf-9b47-0d3c7c4e8b1a",
+      "name": "Brevo webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_n8n_webhook_key",
+          "name": "n8n webhook key (x-api-key = N8N_WEBHOOK_KEY)"
+        }
+      },
+      "webhookId": "ff7041fb-bbf9-4d04-af97-f058a833882f"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CLINICDESK_API_URL }}/api/internal/events/brevo",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.fromEntries(Object.entries({ event: $json.body.event, email: $json.body.email, 'message-id': $json.body['message-id'], date: $json.body.date, reason: $json.body.reason }).filter(([, v]) => v !== undefined && v !== null))) }}"
+      },
+      "id": "af22f5d0-627d-47dd-9777-7d62dd0322c8",
+      "name": "Send event to API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_internal_key",
+          "name": "ClinicDesk INTERNAL_API_KEY (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.CHATWOOT_INTERNAL_URL }}/api/v1/accounts/{{ $env.CHATWOOT_ACCOUNT_ID }}/contacts/search",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $('Brevo webhook').item.json.body.email }}"
+            }
+          ]
+        }
+      },
+      "id": "c0e6e787-2b59-443e-baf2-f9dd9beea1af",
+      "name": "Find Chatwoot contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_chatwoot_token",
+          "name": "Chatwoot (api_access_token)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "685f9f8e-f749-4304-982f-189b6e9c6b8c",
+              "leftValue": "={{ ($json.payload || []).length }}",
+              "rightValue": "0",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a8c4015f-06b6-4637-ab4d-6547eb4a88fc",
+      "name": "Has conversation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.CHATWOOT_INTERNAL_URL }}/api/v1/accounts/{{ $env.CHATWOOT_ACCOUNT_ID }}/contacts/{{ $json.payload[0].id }}/conversations",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "f630c1c6-eec8-4d48-aed2-8e1104c130a0",
+      "name": "Contact conversations",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        -60
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_chatwoot_token",
+          "name": "Chatwoot (api_access_token)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_INTERNAL_URL }}/api/v1/accounts/{{ $env.CHATWOOT_ACCOUNT_ID }}/conversations/{{ $json.payload[0].id }}/messages",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: 'Email event from Brevo: ' + $('Brevo webhook').item.json.body.event + '. Check the patient email address.', message_type: 'outgoing', private: true }) }}"
+      },
+      "id": "547768e7-937e-4a70-acda-3663aeb70830",
+      "name": "Private note",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        -60
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_chatwoot_token",
+          "name": "Chatwoot (api_access_token)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Brevo webhook": {
+      "main": [
+        [
+          {
+            "node": "Send event to API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send event to API": {
+      "main": [
+        [
+          {
+            "node": "Find Chatwoot contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Chatwoot contact": {
+      "main": [
+        [
+          {
+            "node": "Has conversation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has conversation?": {
+      "main": [
+        [
+          {
+            "node": "Contact conversations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contact conversations": {
+      "main": [
+        [
+          {
+            "node": "Private note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Brevo calls this webhook (bounce, blocked, spam, unsubscribe). n8n updates the log through the API and adds a private Chatwoot note when the patient has a conversation."
+  },
+  "tags": [
+    {
+      "name": "clinicdesk"
+    }
+  ]
+}

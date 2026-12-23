@@ -1,0 +1,3 @@
+Registry source: https://raw.githubusercontent.com/shadcn-ui/ui/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/registry/new-york-v4/ui/. Vendored Card, Input, and Skeleton. Removed TypeScript-only annotations and redirected cn to a local compatible class joiner. ClinicDesk Tailwind v3 theme is applied in CSS. Upstream MIT license preserved.
+Local change: the root Card accepts an optional semantic element as=; the registry class joiner import points to the local utility.
+Command added from https://raw.githubusercontent.com/shadcn-ui/ui/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/registry/new-york-v4/ui/command.tsx. TypeScript annotations removed; the stock dialog wrapper is omitted in favor of ClinicDesk's accessible Radix dialog using an existing dependency.

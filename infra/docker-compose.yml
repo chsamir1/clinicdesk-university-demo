@@ -1,0 +1,163 @@
+# ClinicDesk Docker tools on the GCP VM (Modules K and M, CR-08, CR-12).
+# Chatwoot, WAHA, n8n and Caddy are installed only through Docker.
+# Secrets live in infra/.env on the VM (never in Git). See infra/.env.example.
+# Image tags and settings marked 'to verify' must be checked on the vendor pages
+# before installing.
+
+name: clinicdesk
+
+x-restart: &restart
+  restart: unless-stopped   # M-R17, K-R09
+
+x-chatwoot-env: &chatwoot-env
+  RAILS_ENV: production
+  NODE_ENV: production
+  INSTALLATION_ENV: docker
+  SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE}
+  FRONTEND_URL: https://chat.${DOMAIN}
+  DEFAULT_LOCALE: en
+  ENABLE_ACCOUNT_SIGNUP: "false"
+  FORCE_SSL: "false"            # TLS ends at Caddy and Cloudflare
+  POSTGRES_HOST: chatwoot-db
+  POSTGRES_USERNAME: chatwoot
+  POSTGRES_PASSWORD: ${CHATWOOT_DB_PASSWORD}
+  POSTGRES_DATABASE: chatwoot_production
+  REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+  REDIS_PASSWORD: ${REDIS_PASSWORD}
+  ACTIVE_STORAGE_SERVICE: local
+  RAILS_LOG_TO_STDOUT: "true"
+  # Chatwoot's own emails (agent invites) go through Brevo's SMTP relay, not Gmail.
+  MAILER_SENDER_EMAIL: ${CHATWOOT_MAILER_SENDER}
+  SMTP_ADDRESS: smtp-relay.brevo.com
+  SMTP_PORT: "587"
+  SMTP_USERNAME: ${BREVO_SMTP_LOGIN}
+  SMTP_PASSWORD: ${BREVO_SMTP_KEY}
+  SMTP_AUTHENTICATION: login
+  SMTP_ENABLE_STARTTLS_AUTO: "true"
+
+services:
+  caddy:
+    image: caddy:2
+    <<: *restart
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/certs:/certs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [web]
+
+  chatwoot-db:
+    image: pgvector/pgvector:pg16          # Chatwoot v4 needs pgvector (to verify)
+    <<: *restart
+    environment:
+      POSTGRES_USER: chatwoot
+      POSTGRES_PASSWORD: ${CHATWOOT_DB_PASSWORD}
+      POSTGRES_DB: chatwoot_production
+    volumes:
+      - chatwoot-db:/var/lib/postgresql/data
+    networks: [backend]
+
+  redis:
+    image: redis:7-alpine
+    <<: *restart
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    networks: [backend]
+
+  chatwoot:
+    image: chatwoot/chatwoot:${CHATWOOT_TAG:-v4.8.0}   # pin a tested tag (to verify)
+    <<: *restart
+    depends_on: [chatwoot-db, redis]
+    environment: *chatwoot-env
+    entrypoint: docker/entrypoints/rails.sh
+    command: ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "0.0.0.0"]
+    volumes:
+      - chatwoot-storage:/app/storage
+    networks: [web, backend]
+
+  chatwoot-sidekiq:
+    image: chatwoot/chatwoot:${CHATWOOT_TAG:-v4.8.0}
+    <<: *restart
+    depends_on: [chatwoot-db, redis]
+    environment: *chatwoot-env
+    command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    volumes:
+      - chatwoot-storage:/app/storage
+    networks: [backend, web]
+
+  # WAHA has no published ports: it is reachable only inside Docker (K-R04).
+  waha:
+    image: devlikeapro/waha:${WAHA_TAG:-latest}       # pin a version from 2026.6.1 or later (to verify)
+    <<: *restart
+    environment:
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      WHATSAPP_DEFAULT_ENGINE: ${WAHA_ENGINE:-GOWS}
+      WAHA_DASHBOARD_ENABLED: "true"
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      WAHA_APPS_ENABLED: "true"                        # Chatwoot integration (to verify)
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/2
+      WAHA_LOG_FORMAT: JSON
+      TZ: Asia/Karachi
+    volumes:
+      - waha-sessions:/app/.sessions
+      - waha-media:/app/.media
+    networks: [web, backend]
+
+  n8n:
+    image: n8nio/n8n:${N8N_TAG:-latest}               # pin a tested version (to verify)
+    <<: *restart
+    environment:
+      N8N_HOST: n8n.${DOMAIN}
+      N8N_PROTOCOL: https
+      N8N_PORT: "5678"
+      WEBHOOK_URL: https://n8n.${DOMAIN}/
+      N8N_EDITOR_BASE_URL: https://n8n.${DOMAIN}/
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      N8N_SECURE_COOKIE: "true"
+      N8N_PROXY_HOPS: "1"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_RUNNERS_ENABLED: "true"
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      GENERIC_TIMEZONE: Asia/Karachi
+      TZ: Asia/Karachi
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"     # keep execution data 7 days (fake data only, N-R06)
+      # Values used inside workflows as {{ $env.NAME }} (no keys in prompts):
+      CLINICDESK_API_URL: ${CLINICDESK_API_URL}
+      CHATWOOT_INTERNAL_URL: http://chatwoot:3000
+      CHATWOOT_ACCOUNT_ID: ${CHATWOOT_ACCOUNT_ID}
+      WAHA_INTERNAL_URL: http://waha:3000
+      ADMIN_ALERT_EMAIL: ${ADMIN_ALERT_EMAIL}
+      MAIL_FROM: ${MAIL_FROM}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+    volumes:
+      - n8n-data:/home/node/.n8n
+    networks: [web, backend]
+
+networks:
+  web: {}
+  backend:
+    internal: true    # databases and Redis have no internet access
+
+volumes:
+  caddy-data: {}
+  caddy-config: {}
+  chatwoot-db: {}
+  chatwoot-storage: {}
+  redis-data: {}
+  waha-sessions: {}
+  waha-media: {}
+  n8n-data: {}

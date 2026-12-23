@@ -1,0 +1,42 @@
+# ClinicDesk Windows localhost demo
+This folder contains ClinicDesk and the local-only demo setup. It is not a public deployment.
+Use localhost (not 127.0.0.1) in the browser. The web proxy forwards /api; the database and API ports are not published.
+First copy .env.local.example to .env.local, then fill in all required private local secrets and test login passwords. Keep .env.local untracked. The example uses a dedicated local MongoDB container with synthetic data.
+Start core with .\local.ps1 -Mode Core, stop with .\local.ps1 -Mode Stop. Never run docker compose down -v to stop a demo.
+To use Atlas, set MONGODB_URI and a dedicated DB_NAME in .env.local privately, use a scoped local-demo user, and allowlist only the laptop's current outbound IP. Do not reuse the Railway database. Do not run the seed against a cloud URI automatically.
+To configure chat: .\local.ps1 -Mode ChatConfig validates. ChatPrepare prepares database (requires memory). ChatStart starts the services. Open http://localhost:5300 and http://localhost:5678 when services are healthy.
+Use Chatwoot's fresh-instance onboarding and a local demo user, create the Website inbox using http://localhost:5180, then put its public widget token in LOCAL_CHATWOOT_WIDGET_TOKEN and rebuild the web container. The Chatwoot API URL inside Docker is http://chatwoot:3000; the n8n webhook inside Docker is http://n8n:5678/webhook/ followed by the configured path. Configure scoped test credentials before activation. Import the seven original inactive workflows with local.ps1 -Mode ImportWorkflows. Follow n8n/local-demo-templates/README.md to configure the optional local Groq/MCP and Chatwoot demo templates manually.
+WAHA dashboard is http://localhost:5301 after .\local.ps1 -Mode WhatsAppStart. Pair only the authorized test number. Keep the dashboard, n8n, and Chatwoot admin private.
+Do not enable live email campaigns, phone messages, or cloud upload credentials until the test-only setup is confirmed. Existing hosted services are unaffected.
+
+
+### Verification
+After Core starts, run .\Smoke-Local.ps1. Add -WriteBooking only for the isolated synthetic database; it leaves a synthetic booking locally.
+The seven workflow exports are inactive. Run ImportWorkflows once on a fresh local n8n volume, before starting n8n. Add scoped credentials and activate only the intended test workflow.
+On 23 December 2026, the reviewed API and web dependency audits reported zero vulnerabilities and the build passed. Keep this university demo loopback-only and use fictional data.
+
+### Frontend demo
+Navy, warm off-white and copper design across public, booking and staff screens; official shadcn Card, Input and Skeleton with original SVG clinic mark.
+Teacher demo: open http://localhost:5180, select a real demo slot from the appointment board, confirm a fake booking, and show the updated Admin overview and Doctor day sheet. This local setup does not send live notifications.
+The booking smoke is only for the isolated local MongoDB.
+
+### Photo sources (local copies)
+Illustrative waiting room: Los Muertos Crew, https://www.pexels.com/photo/waiting-room-in-a-hospital-8459996/. Illustrative medical desk: Tara Winstead, https://www.pexels.com/photo/black-stethoscope-near-the-blank-paper-7722680/. Both used under https://www.pexels.com/license/. Photos depict neither the demo clinic nor its staff.
+
+Fictional clinician portraits are generated for the synthetic sample roster, not matched to real people. The original C-plus mark is used in the header and browser favicon.
+### Additional integration setup (test environment only)
+
+The application uses one main database (MongoDB); the Chatwoot database is only an internal dependency. Oracle hosting is not required for this local run.
+
+| Variable/credential | Purpose |
+| --- | --- |
+| BREVO_API_KEY, MAIL_FROM, MAIL_FROM_NAME | Brevo HTTP API and verified sender for transactional mail. |
+| MAIL_ALLOW_LIST | Exact team-owned test email addresses; never leave unrestricted when testing actual email. |
+| BREVO_WEBHOOK_SECRET | Authentication for Brevo events to the API. |
+| CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET | Server-side image/report upload and signed private links. |
+| WAHA_API_KEY, N8N_WEBHOOK_KEY | Authenticate local WAHA and n8n integration requests. |
+| N8N_WHATSAPP_WEBHOOK_URL, WHATSAPP_STATUS_URL | Local n8n authenticated send/status webhooks after validation. |
+| CHATWOOT_API_TOKEN, CHATWOOT_ACCOUNT_ID | Chatwoot API integration; store the scoped agent credential in n8n. |
+| Groq API key and local MCP bearer | Create in the local n8n credential store; never put them in the exported workflow JSON. |
+
+The default demo keeps external delivery inactive. Configure the provider credentials in `.env.local` privately and map n8n credential placeholders. Verify each provider using only an authorized synthetic test case before enabling the original scheduled notification workflows. Do not enable the private-network webhook flag for hosted/public services. Use the three read-only local Groq/MCP/Chatwoot templates for the working demo. The additional `12`/`13` templates in `n8n/local-demo-templates` are inactive fixture-only examples; see `README-fixture-lifecycle.md` for prerequisites and accurate test status. Do not consider them live until independently imported and verified. The new isolated API lifecycle test can be run using `npm test` in `api` without the real clinic database.

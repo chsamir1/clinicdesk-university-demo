@@ -1,0 +1,7 @@
+# Optional localhost demo workflows
+
+Import the JSON files into your local n8n instance, in numbered order. They are inactive templates with credential references replaced. Create your own n8n credentials from private environment values and select them in each node: HTTP header credentials for the clinic API, Groq smoke webhook and Chatwoot API; HTTP bearer credentials for MCP; Groq API credential for the model. Never commit credentials.
+
+The MCP workflow is read-only and the Groq workflow uses only fictional demo doctor data. Publish MCP first, then Groq, and check that each authorized webhook works. The Chatwoot workflow is restricted to the exact synthetic university demo phrase in the local website inbox. Set a unique private webhook path in the trigger; configure the local Chatwoot message_created webhook using that same path. Leave it inactive until configured and tested. These are not production workflows. Never enable private-network SafeFetch on a public deployment.
+
+For the isolated Docker demo only, set CLINICDESK_LOCAL_ALLOW_PRIVATE_WEBHOOKS=true in .env.local so the Chatwoot worker can reach the internal n8n webhook. This must remain false for public deployments. Run ./Smoke-Chatwoot-Local.ps1 from the project root to check the widget setup. Add -WriteSyntheticMessage only when running the fictional local demo; it creates one synthetic conversation and checks for the Groq/MCP roster reply.

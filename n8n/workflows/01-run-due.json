@@ -1,0 +1,108 @@
+{
+  "name": "ClinicDesk 01: run due notices",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "2b32d43c-07ba-4fa1-a4bd-5475abce2bec",
+      "name": "Every 30 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "2485b5a7-c08c-4b77-a38e-efd58e11419f",
+      "name": "Run now (by hand)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CLINICDESK_API_URL }}/api/internal/run-due",
+        "options": {
+          "timeout": 60000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}"
+      },
+      "id": "ca2529cf-f39b-440f-a951-de28b76e269a",
+      "name": "POST run-due",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_internal_key",
+          "name": "ClinicDesk INTERNAL_API_KEY (x-api-key)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Every 30 minutes": {
+      "main": [
+        [
+          {
+            "node": "POST run-due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (by hand)": {
+      "main": [
+        [
+          {
+            "node": "POST run-due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Calls POST /api/internal/run-due every 30 minutes with INTERNAL_API_KEY. The API finds what is due, prevents duplicates and logs results (H-R04)."
+  },
+  "tags": [
+    {
+      "name": "clinicdesk"
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+# Q-R01: runs on every push and pull request. A failed run blocks the merge into
+# main (set 'Require status checks to pass' in the branch protection rule, M-R15).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Secrets and localhost checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # gitleaks scans the full history (M-R03)
+      - name: No localhost in source (M-R02)
+        run: |
+          if git grep -nE "localhost|127\.0\.0\.1" -- api/src api/scripts web/src web/index.html web/vite.config.js; then
+            echo "::error::Found localhost or 127.0.0.1 in source"; exit 1
+          fi
+      - name: Only environment example files are tracked
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vE '(^|/)\.env(\.local)?\.example$'; then
+            echo "::error::A .env file is tracked"; exit 1
+          fi
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  api:
+    name: API lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+      - name: OpenAPI lint (Q-T07)
+        run: |
+          node scripts/export-openapi.js openapi.json
+          npx --yes @redocly/cli@latest lint openapi.json --skip-rule=operation-4xx-response --skip-rule=info-license --skip-rule=operation-operationId --skip-rule=security-defined --skip-rule=no-server-example.com
+
+  web:
+    name: Web lint, design checks and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run check:tokens      # U-T02
+      - run: npm run build
+      - run: npm run check:budget      # U-T16
+      - run: npm audit --omit=dev --audit-level=high

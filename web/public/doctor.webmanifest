@@ -1,0 +1,15 @@
+{
+  "name": "ClinicDesk Doctor Panel",
+  "short_name": "Doctor",
+  "description": "Day sheet, notes and follow-ups for clinic doctors.",
+  "start_url": "/doctor",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F6F5F0",
+  "theme_color": "#0E5A57",
+  "icons": [
+    { "src": "/icons/doctor-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/doctor-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/doctor-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

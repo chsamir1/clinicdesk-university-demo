@@ -1,0 +1,156 @@
+{
+  "name": "ClinicDesk 02: WhatsApp notices through WAHA",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinicdesk-whatsapp",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "3ebc1a52-9917-41d2-9408-21c1c7105070",
+      "name": "API webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_n8n_webhook_key",
+          "name": "n8n webhook key (x-api-key = N8N_WEBHOOK_KEY)"
+        }
+      },
+      "webhookId": "53977440-4448-446e-89a8-c38711972442"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_INTERNAL_URL }}/api/sendText",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: \"default\", chatId: $json.body.chatId, text: $json.body.text }) }}"
+      },
+      "id": "543d3851-bceb-4155-b1e1-dd0313a7c138",
+      "name": "WAHA sendText",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_waha_key",
+          "name": "WAHA (X-Api-Key)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CLINICDESK_API_URL }}/api/internal/notifications/{{ $('API webhook').item.json.body.notificationId }}/result",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"status\":\"sent\"}"
+      },
+      "id": "6b643f98-627d-45e5-8707-b9cbe38b7133",
+      "name": "Report sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        540,
+        -80
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_internal_key",
+          "name": "ClinicDesk INTERNAL_API_KEY (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CLINICDESK_API_URL }}/api/internal/notifications/{{ $('API webhook').item.json.body.notificationId }}/result",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: \"failed\", reason: String($json.error?.message || \"WAHA error\").slice(0, 190) }) }}"
+      },
+      "id": "48524b1a-8013-4549-ba6b-2a61f511433d",
+      "name": "Report failed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        540,
+        80
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_internal_key",
+          "name": "ClinicDesk INTERNAL_API_KEY (x-api-key)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "API webhook": {
+      "main": [
+        [
+          {
+            "node": "WAHA sendText",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAHA sendText": {
+      "main": [
+        [
+          {
+            "node": "Report sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "The API posts {notificationId, chatId, text} with x-api-key. n8n sends through WAHA inside Docker (WAHA stays private) and reports the result back."
+  },
+  "tags": [
+    {
+      "name": "clinicdesk"
+    }
+  ]
+}

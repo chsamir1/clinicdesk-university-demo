@@ -1,0 +1,34 @@
+# Keep all default secret rules. Only three verified false positives are ignored.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Exact non-production test fixtures; no live credentials"
+condition = "AND"
+regexTarget = "line"
+paths = ["""api/test/setup-env\\.js$"""]
+regexes = [
+  '''^\s*process\.env\.JWT_SECRET = 'test-jwt-secret-0123456789-abcdefghijklmnop';\s*$''',
+  '''^\s*process\.env\.INTERNAL_API_KEY = 'test-internal-key-0123456789';\s*$'''
+]
+
+[[rules.allowlists]]
+description = "Exact local API URL, not a credential"
+condition = "AND"
+regexTarget = "line"
+paths = ["""n8n/local-demo-templates/08-local-mcp-readonly\\.json$"""]
+regexes = [
+  '''^\s*"url": "http://local-api:4000/api/bot/doctors",\s*$'''
+]
+
+[[rules.allowlists]]
+description = "Exact internal disposable fixture API URL, not a credential"
+condition = "AND"
+regexTarget = "line"
+paths = ['''n8n/local-demo-templates/12-local-bot-fixture-lifecycle\.json$''']
+regexes = [
+  '''^\s*"url": "http://clinicdesk-bot-fixture-api-dec23:4000/api/bot/doctors",\s*$'''
+]

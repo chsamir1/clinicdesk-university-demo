@@ -1,0 +1,110 @@
+{
+  "id": "ClDeskWahaStatus1",
+  "name": "ClinicDesk Local: read-only WhatsApp health status",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "clinicdesk-local-whatsapp-status",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "40a64e69-780d-4b2e-a6a0-4675b39cbcbd",
+      "name": "Status webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "ClinicDesk localhost test key",
+          "id": "uipQhEYhvERlzhjf"
+        }
+      },
+      "webhookId": "ee441c1b-6974-4a14-9070-84597e84bfe7"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://waha:3000/api/sessions/default",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "358d5773-b5ad-476b-a184-d8e573872c87",
+      "name": "WAHA status (for status page)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ClDeskWahaAuth01",
+          "name": "ClinicDesk WAHA local read status"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({working: $json.status === \"WORKING\"}) }}",
+        "options": {
+          "responseCode": "={{ $json.status === \"WORKING\" ? 200 : 503 }}"
+        }
+      },
+      "id": "a0a53f2e-d4cf-4d5e-b302-b4630d1f0e80",
+      "name": "Answer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Status webhook": {
+      "main": [
+        [
+          {
+            "node": "WAHA status (for status page)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAHA status (for status page)": {
+      "main": [
+        [
+          {
+            "node": "Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}

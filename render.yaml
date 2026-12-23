@@ -1,0 +1,65 @@
+# Render Blueprint: the API as a free Node web service (M-R01). Values marked
+# sync: false are entered in the Render dashboard, never in Git.
+services:
+  - type: web
+    name: clinicdesk-api
+    runtime: node
+    plan: free
+    rootDir: api
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY
+        value: "2"
+      - key: MONGODB_URI
+        sync: false
+      - key: DB_NAME
+        value: clinicdesk_test
+      - key: JWT_SECRET
+        generateValue: true
+      - key: LINK_SIGNING_SECRET
+        generateValue: true
+      - key: BOT_API_KEY
+        sync: false
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: BREVO_WEBHOOK_SECRET
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: PUBLIC_SITE_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: MAIL_ALLOW_LIST
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: N8N_WHATSAPP_WEBHOOK_URL
+        sync: false
+      - key: N8N_WEBHOOK_KEY
+        sync: false
+      - key: N8N_HEALTH_URL
+        sync: false
+      - key: WHATSAPP_STATUS_URL
+        sync: false
+      - key: CHATWOOT_URL
+        sync: false
+      - key: CHATWOOT_API_TOKEN
+        sync: false
+      - key: CHATWOOT_ACCOUNT_ID
+        sync: false
+      - key: DEMO_MODE
+        value: "false"

@@ -1,0 +1,133 @@
+{
+  "name": "ClinicDesk Local: website demo -> Groq MCP",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  },
+  "nodes": [
+    {
+      "name": "Chatwoot synthetic webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "id": "58e03bcb-d677-4dcc-8575-d73a3b90f593",
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "replace-with-unique-local-chatwoot-path",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "name": "Synthetic web message only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "d95a8066-1049-4a3f-8b09-abf8c7462b53",
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const b=$input.first().json.body || $input.first().json;\nconst c=b.conversation || {};\nconst inboxId=Number(b.inbox?.id ?? c.inbox_id);\nconst accountId=Number(b.account?.id ?? c.account_id);\nconst cid=Number(c.display_id || c.id);\nconst mid=String(b.id || '');\nif (b.event !== 'message_created' || b.message_type !== 'incoming' || b.private || accountId !== 1 || inboxId !== 1 || !Number.isSafeInteger(cid) || cid <= 0 || !mid) return [];\nif (b.sender?.type && b.sender.type !== 'contact') return [];\nif (String(b.content || '').trim() !== 'ClinicDesk university demo: list fictional doctors') return [];\nif (c.labels?.includes('human') || c.meta?.assignee) return [];\nconst state=$getWorkflowStaticData('global');\nif (state.lastMessageId===mid) return [];\nstate.lastMessageId=mid;\nreturn [{json:{conversationId:cid}}];"
+      }
+    },
+    {
+      "name": "Call existing private Groq MCP demo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "665bca03-f51b-49e9-bbf4-20b816ad176d",
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://n8n:5678/webhook/clinicdesk-local-groq-smoke",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_LOCAL_CREDENTIAL_ID",
+          "name": "Select local httpHeaderAuth credential"
+        }
+      }
+    },
+    {
+      "name": "Reply in same synthetic website conversation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "1c50ad35-18b6-44c0-a3c6-e6c96b23e591",
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://chatwoot:3000/api/v1/accounts/1/conversations/' + $('Synthetic web message only').first().json.conversationId + '/messages' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: String($json.output || 'Demo temporarily unavailable.'), message_type: 'outgoing', private: false }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_LOCAL_CREDENTIAL_ID",
+          "name": "Select local httpHeaderAuth credential"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Chatwoot synthetic webhook": {
+      "main": [
+        [
+          {
+            "node": "Synthetic web message only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthetic web message only": {
+      "main": [
+        [
+          {
+            "node": "Call existing private Groq MCP demo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call existing private Groq MCP demo": {
+      "main": [
+        [
+          {
+            "node": "Reply in same synthetic website conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

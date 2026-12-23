@@ -1,0 +1,395 @@
+{
+  "name": "ClinicDesk 03: MCP server (clinic tools)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "clinicdesk",
+        "authentication": "bearerAuth"
+      },
+      "id": "41f3507b-7c4a-4966-8103-0f20cfb6da0e",
+      "name": "MCP Server Trigger",
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2,
+      "position": [
+        400,
+        0
+      ],
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "REPLACE_mcp_bearer",
+          "name": "ClinicDesk MCP bearer"
+        }
+      },
+      "webhookId": "5b95902a-a0af-4ef4-ac51-b891746502e1"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Clinic name, address, phone, opening hours, open-now status, booking rules and FAQ.",
+        "method": "GET",
+        "url": "={{ $env.CLINICDESK_API_URL }}/api/bot/clinic",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "1dd64bfb-8707-43f7-a5ca-a218f86d4cd6",
+      "name": "get_clinic_info",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_bot_key",
+          "name": "ClinicDesk BOT_API_KEY (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Active doctors with id, name, specialty, fee and weekly hours (PKT).",
+        "method": "GET",
+        "url": "={{ $env.CLINICDESK_API_URL }}/api/bot/doctors",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "6de38d0d-30eb-4305-aae7-ffd5325a7606",
+      "name": "list_doctors",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        160,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_bot_key",
+          "name": "ClinicDesk BOT_API_KEY (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Free slots for one doctor on one date. Returns start (ISO UTC) and label (PKT).",
+        "method": "GET",
+        "url": "={{ $env.CLINICDESK_API_URL }}/api/bot/availability",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "doctorId",
+              "value": "={{ $fromAI('doctorId', 'Doctor id from list_doctors', 'string') }}"
+            },
+            {
+              "name": "date",
+              "value": "={{ $fromAI('date', 'Date in YYYY-MM-DD (PKT)', 'string') }}"
+            }
+          ]
+        }
+      },
+      "id": "d820056a-bbfe-4e77-9def-e1aa9fbe3966",
+      "name": "get_availability",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_bot_key",
+          "name": "ClinicDesk BOT_API_KEY (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Create a booking after the patient confirmed doctor, date and time. Use the start value exactly as returned by get_availability. Email is required on website chat.",
+        "method": "POST",
+        "url": "={{ $env.CLINICDESK_API_URL }}/api/bot/bookings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-session-token",
+              "value": "={{ $fromAI('session_token', 'The session token given in the system message', 'string') }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.fromEntries(Object.entries({ doctorId: $fromAI('doctorId', 'Doctor id', 'string'), start: $fromAI('start', 'Slot start exactly as returned by get_availability', 'string'), name: $fromAI('name', 'Patient full name as typed by the patient', 'string'), email: $fromAI('email', 'Patient email as typed by the patient, or empty', 'string'), reason: $fromAI('reason', 'Short reason in the patient words, or empty', 'string') }).filter(([, v]) => v))) }}"
+      },
+      "id": "9c9e66b5-f1ea-414f-9e62-bcb4191343c1",
+      "name": "create_booking",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_bot_key",
+          "name": "ClinicDesk BOT_API_KEY (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Upcoming bookings of this WhatsApp sender. Not available on website chat.",
+        "method": "GET",
+        "url": "={{ $env.CLINICDESK_API_URL }}/api/bot/my-bookings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-session-token",
+              "value": "={{ $fromAI('session_token', 'The session token given in the system message', 'string') }}"
+            }
+          ]
+        }
+      },
+      "id": "8b25639e-375f-4427-af9b-245fde93c4b3",
+      "name": "my_bookings",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_bot_key",
+          "name": "ClinicDesk BOT_API_KEY (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Cancel one of the sender's bookings by reference (WhatsApp only) after the patient confirmed.",
+        "method": "POST",
+        "url": "={{ $env.CLINICDESK_API_URL }}/api/bot/bookings/{{ $fromAI('reference', 'Booking reference such as CD-7KQ2MX', 'string') }}/cancel",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-session-token",
+              "value": "={{ $fromAI('session_token', 'The session token given in the system message', 'string') }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}"
+      },
+      "id": "98bc4284-6de6-4ea3-99c6-63b1149abd41",
+      "name": "cancel_booking",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_bot_key",
+          "name": "ClinicDesk BOT_API_KEY (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Move one of the sender's bookings to a new free slot (WhatsApp only) after the patient confirmed.",
+        "method": "POST",
+        "url": "={{ $env.CLINICDESK_API_URL }}/api/bot/bookings/{{ $fromAI('reference', 'Booking reference', 'string') }}/move",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-session-token",
+              "value": "={{ $fromAI('session_token', 'The session token given in the system message', 'string') }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ start: $fromAI('start', 'New slot start exactly as returned by get_availability', 'string') }) }}"
+      },
+      "id": "9dd1e7d5-2079-4f18-a48c-905e1ee23c0c",
+      "name": "move_booking",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_bot_key",
+          "name": "ClinicDesk BOT_API_KEY (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Hand the chat to clinic staff. Give a summary of 60 words or fewer using only what the patient wrote.",
+        "method": "POST",
+        "url": "={{ $env.CLINICDESK_API_URL }}/api/bot/handoff",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-session-token",
+              "value": "={{ $fromAI('session_token', 'The session token given in the system message', 'string') }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ summary: $fromAI('summary', 'Up to 60 words, only what the patient wrote', 'string') }) }}"
+      },
+      "id": "1de3fdb4-c3da-4338-9458-70275872d396",
+      "name": "handoff_to_human",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_bot_key",
+          "name": "ClinicDesk BOT_API_KEY (x-api-key)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "get_clinic_info": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "list_doctors": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_availability": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create_booking": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "my_bookings": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cancel_booking": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "move_booking": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "handoff_to_human": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "n8n MCP Server Trigger. Every tool is an HTTP request to an /api/bot route with BOT_API_KEY from the credential store (J-R03, J-R04). The model never sees keys or phone numbers."
+  },
+  "tags": [
+    {
+      "name": "clinicdesk"
+    }
+  ]
+}

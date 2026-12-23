@@ -1,0 +1,46 @@
+services:
+  caddy:
+    profiles: [not-for-localhost]
+  chatwoot-db:
+    profiles: [chat]
+  redis:
+    profiles: [chat]
+  chatwoot:
+    profiles: [chat]
+    ports: ["127.0.0.1:5300:3000"]
+    environment:
+      FRONTEND_URL: http://localhost:5300
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/3
+      ENABLE_ACCOUNT_SIGNUP: "false"
+      FORCE_SSL: "false"
+      TRUSTED_PROXIES: ""
+  chatwoot-sidekiq:
+    profiles: [chat]
+    environment:
+      FRONTEND_URL: http://localhost:5300
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/3
+      FORCE_SSL: "false"
+      SIDEKIQ_CONCURRENCY: '2'
+      SAFE_FETCH_ALLOW_PRIVATE_NETWORK: ${CLINICDESK_LOCAL_ALLOW_PRIVATE_WEBHOOKS:-false} # Explicitly opt in only for controlled localhost demo
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:3.5.8
+    mem_limit: 1280m
+    profiles: [chat]
+    ports: ["127.0.0.1:5678:5678"]
+    environment:
+      N8N_HOST: localhost
+      NODE_OPTIONS: --max-old-space-size=768
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: http://localhost:5678/
+      N8N_EDITOR_BASE_URL: http://localhost:5678/
+      N8N_SECURE_COOKIE: "false"
+      N8N_PROXY_HOPS: "0"
+      CLINICDESK_API_URL: http://local-api:4000
+  waha:
+    profiles: [whatsapp]
+    ports: ["127.0.0.1:5301:3000"]
+    environment:
+      WAHA_API_KEY_PLAIN: ${WAHA_API_KEY:?set local WAHA key}
+      WAHA_APPS_ON: chatwoot
+      WAHA_BASE_URL: http://waha:3000
+      WAHA_PUBLIC_URL: http://localhost:5301

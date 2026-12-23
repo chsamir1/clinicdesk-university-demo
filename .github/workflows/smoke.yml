@@ -1,0 +1,73 @@
+# Q-R02: after each deploy of the API to Render, wait for /api/health to report
+# the new commit, then run the smoke set of Section 12.8 against the live test
+# address. A failure marks the run red; GitHub emails the team about failed runs.
+# Q-R03: the Playwright job covers the booking path and the role checks and keeps
+# screenshots at 360, 768 and 1280 px as run files.
+name: Smoke after deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SMOKE_BASE_URL: ${{ secrets.SMOKE_BASE_URL }}
+      SMOKE_ADMIN_EMAIL: ${{ secrets.SMOKE_ADMIN_EMAIL }}
+      SMOKE_ADMIN_PASSWORD: ${{ secrets.SMOKE_ADMIN_PASSWORD }}
+      SMOKE_PATIENT_EMAIL: ${{ secrets.SMOKE_PATIENT_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Wait for the new API version
+        run: |
+          want="${GITHUB_SHA::7}"
+          for i in $(seq 1 60); do
+            got=$(curl -fsS "$SMOKE_BASE_URL/api/health" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).version)}catch{console.log('')}})" || true)
+            echo "try $i: version '$got'"
+            if [ "$got" = "$want" ]; then exit 0; fi
+            sleep 15
+          done
+          echo "::warning::Render did not report commit $want in 15 minutes; running the smoke set anyway."
+      - name: Smoke set (M-T04, M-T19, A-T01, B-T03, D-T01, C-T01, H-T02)
+        run: node web/e2e/smoke.mjs
+
+  playwright:
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    env:
+      E2E_BASE_URL: ${{ secrets.SMOKE_BASE_URL }}
+      E2E_ADMIN_EMAIL: ${{ secrets.SMOKE_ADMIN_EMAIL }}
+      E2E_ADMIN_PASSWORD: ${{ secrets.SMOKE_ADMIN_PASSWORD }}
+      E2E_DOCTOR_EMAIL: ${{ secrets.E2E_DOCTOR_EMAIL }}
+      E2E_DOCTOR_PASSWORD: ${{ secrets.E2E_DOCTOR_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ github.sha }}
+          path: |
+            web/test-results/
+            web/e2e/screenshots/
+          retention-days: 30
