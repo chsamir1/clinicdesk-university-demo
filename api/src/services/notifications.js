@@ -355,13 +355,22 @@ async function buildMessage(n, settings) {
 
   switch (n.type) {
     case 'booking_confirmation': {
+      const bold = (label) => (n.channel === 'whatsapp' ? `*${label}*` : label);
+      const details = [
+        `${bold('Reference:')} ${appt.reference}`,
+        `${bold('Doctor:')} ${doctor?.name || 'Clinic staff'}`,
+        `${bold('Date:')} ${formatPktDate(appt.startUtc)}`,
+        `${bold('Time:')} ${formatPktTime(appt.startUtc)}`,
+      ].join('\n');
       const text = [
-        `Your appointment at ${clinic} is booked.`,
-        `Doctor: ${doctor?.name}\nDate: ${formatPktDate(appt.startUtc)}\nTime: ${formatPktTime(appt.startUtc)}\nReference: ${appt.reference}`,
-        n.channel === 'email'
-          ? `Show the attached QR code at reception when you arrive.\n\nAdd to calendar: ${calendarLink(appt.reference)}\n\nTo move or cancel (up to ${settings.cutoffHours} hours before the visit): ${manage}.${contact}`
-          : `To move or cancel: ${manage}.${contact}`,
-      ].join('\n\n');
+        bold(`${clinic} | Appointment Confirmed`),
+        env.demoMode ? 'University demo only. This is not a medical appointment.' : `Your appointment at ${clinic} is booked.`,
+        details,
+        n.channel === 'email' ? `Show the attached QR code at reception when you arrive.\n\nAdd to calendar:\n${calendarLink(appt.reference)}` : '',
+        `${bold('Manage your booking')}\nMove or cancel up to ${settings.cutoffHours} hours before the visit:\n${manage}`,
+        settings.phone ? `Clinic contact: ${settings.phone}` : '',
+        `Thank you for using ${clinic}.`,
+      ].filter(Boolean).join('\n\n');
       const attachments =
         n.channel === 'email'
           ? [
