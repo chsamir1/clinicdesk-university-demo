@@ -14,6 +14,17 @@ Only fake data is used for tests and the demo (N-R06).
 
 **Windows local demonstration:** follow [START-LOCAL.md](START-LOCAL.md) for the Docker-based laptop setup, port 5180, verified synthetic test flows and environment-variable instructions. The hosted architecture below is a reference; the local university demo does not require Oracle or GCP hosting.
 
+## Team responsibilities
+
+The group has agreed on this division of responsibilities for the project handoff and demonstration:
+
+| Member | Responsibilities |
+|---|---|
+| Samir Afzal | Backend API, MongoDB, deployment, core n8n automation, and integration configuration. |
+| Ayesha Amjad | React frontend, responsive design, user interface testing, and chat/notification workflow review. |
+| Both members | Appointment flow, integration acceptance checks, documentation, and demonstration. |
+
+This is the team's responsibility split, not a count of historical Git commits. Each contributor should commit their own changes and review the other member's work.
 ## Architecture
 
 ```mermaid
