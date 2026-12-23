@@ -44,7 +44,7 @@
     },
     {
       "parameters": {
-        "jsCode": "\n// Keep only incoming patient messages (J-R01). Ignore outgoing, private and bot messages,\n// conversations labelled 'human' and conversations assigned to an agent.\nconst out = [];\nfor (const item of $input.all()) {\n  const b = item.json.body || item.json;\n  const isTest = Boolean(b.test);\n  if (!isTest) {\n    if (b.event !== 'message_created') continue;\n    if (b.message_type !== 'incoming' || b.private) continue;\n    if (b.sender && b.sender.type && b.sender.type !== 'contact') continue;\n    const conv = b.conversation || {};\n    const labels = conv.labels || [];\n    if (labels.includes('human')) continue;\n    if (conv.meta && conv.meta.assignee) continue;\n  }\n  const conv = b.conversation || {};\n  const inbox = (conv.channel || b.inbox?.channel_type || '').toLowerCase();\n  const channel = isTest ? (b.channel || 'web') : (inbox.includes('webwidget') ? 'web' : 'whatsapp');\n  const sender = b.sender || conv.meta?.sender || {};\n  const audio = (b.attachments || []).find((a) => a.file_type === 'audio');\n  out.push({ json: {\n    test: isTest,\n    conversationId: String(isTest ? (b.conversationId || 'test') : conv.id),\n    accountId: String(b.account?.id || $env.CHATWOOT_ACCOUNT_ID),\n    channel,\n    phone: isTest ? (b.phone || '') : (sender.phone_number || (sender.identifier || '').replace(/@c\\.us$/, '').replace(/^92/, '+92') || ''),\n    text: String(b.content || b.message || '').slice(0, 2000),\n    audioUrl: audio ? audio.data_url : null,\n    audioSeconds: audio && audio.meta ? Number(audio.meta.duration || 0) : 0,\n  }});\n}\nreturn out;\n"
+        "jsCode": "\n// Keep only incoming patient messages (J-R01). Ignore outgoing, private and bot messages,\n// conversations labelled 'human' and conversations assigned to an agent.\nconst out = [];\nfor (const item of $input.all()) {\n  const b = item.json.body || item.json;\n  const testHook = String(item.json.webhookUrl || '').endsWith('/clinicdesk-bot-test');\n  const isTest = testHook && b.test === true;\n  if (testHook && !isTest) continue;\n  if (!isTest) {\n    if (b.event !== 'message_created') continue;\n    if (b.message_type !== 'incoming' || b.private) continue;\n    if (b.sender && b.sender.type && b.sender.type !== 'contact') continue;\n    const conv = b.conversation || {};\n    const labels = conv.labels || [];\n    if (labels.includes('human')) continue;\n    if (conv.meta && conv.meta.assignee) continue;\n  }\n  const conv = b.conversation || {};\n  const inbox = (conv.channel || b.inbox?.channel_type || '').toLowerCase();\n  const channel = isTest ? (b.channel || 'web') : (inbox.includes('webwidget') ? 'web' : 'whatsapp');\n  const sender = b.sender || conv.meta?.sender || {};\n  const audio = (b.attachments || []).find((a) => a.file_type === 'audio');\n  out.push({ json: {\n    test: isTest,\n    conversationId: String(isTest ? (b.conversationId || 'test') : conv.id),\n    accountId: String(b.account?.id || $env.CHATWOOT_ACCOUNT_ID),\n    channel,\n    phone: isTest ? (b.phone || '') : (sender.phone_number || (sender.identifier || '').replace(/@c\\.us$/, '').replace(/^92/, '+92') || ''),\n    text: String(b.content || b.message || '').slice(0, 2000),\n    audioUrl: audio ? audio.data_url : null,\n    audioSeconds: audio && audio.meta ? Number(audio.meta.duration || 0) : 0,\n    audioBytes: audio ? Number(audio.file_size || audio.meta?.size || 0) : 0,\n  }});\n}\nreturn out;\n"
       },
       "id": "81c695ba-2151-4038-bab0-c9a3a5b11f70",
       "name": "Normalise message",
@@ -220,10 +220,10 @@
     },
     {
       "parameters": {
-        "jsCode": "\n// R-R02: a WhatsApp voice note of up to 60 seconds becomes text, marked 'voice message'.\n// Replace the call below with the speech-to-text step of the provider the team already has (to verify).\nconst m = $('Limit 20 replies per hour').first().json;\nif (m.audioSeconds > 60) {\n  return [{ json: { ...m, text: '[voice message longer than 60 seconds]', tooLong: true } }];\n}\n// Example: an HTTP call to the provider, done with this.helpers.httpRequest(...).\n// The transcript is passed on only; the API never stores it.\nconst transcript = m.text || '[voice message could not be read]';\nreturn [{ json: { ...m, text: `voice message: ${transcript}` } }];\n"
+        "jsCode": "// Only approved fictional demo audio is sent to the speech provider.\nconst m = $('Limit 20 replies per hour').first().json;\nconst allowedPhone = String($env.CLINICDESK_SYNTHETIC_VOICE_PHONE || '').replace(/\\D/g, '');\nconst phone = String(m.phone || '').replace(/\\D/g, '');\nconst reject = text => [{json:{...m,text,voiceEligible:false}}];\nif (m.channel !== 'whatsapp' || !allowedPhone || allowedPhone !== phone) return reject('[voice message unavailable; please type your request]');\nif (!Number.isFinite(m.audioSeconds) || m.audioSeconds <= 0 || m.audioSeconds > 60) return reject('[voice message duration unknown or longer than 60 seconds; please type or send a shorter note]');\nif (!Number.isFinite(m.audioBytes) || m.audioBytes <= 0 || m.audioBytes > 10 * 1024 * 1024) return reject('[voice file size unavailable or too large; please type your request]');\n// Never fetch a caller-supplied hostname. Use only a signed Chatwoot storage path.\nconst match = String(m.audioUrl || '').match(/^https?:\\/\\/[^/]+(\\/rails\\/active_storage\\/blobs\\/(?:redirect|proxy)\\/[A-Za-z0-9_%+=.-]+\\/[A-Za-z0-9_%+=.-]+)$/);\nif (!match) return reject('[voice file link unavailable; please type your request]');\nconst mediaPath = match[1].replace('/blobs/redirect/', '/blobs/proxy/');\nreturn [{json:{...m,voiceEligible:true,voicePath:mediaPath}}];"
       },
       "id": "c9fbf5ed-3da8-4b7f-ad6f-6a8a6cb473a3",
-      "name": "Voice note to text",
+      "name": "Check voice note",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -233,7 +233,7 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst m = $('Limit 20 replies per hour').first().json;\nlet text = m.text;\ntry { const v = $('Voice note to text').first(); if (v) text = v.json.text; } catch (e) {}\nconst token = $('Create session').first().json.token;\nreturn [{ json: { ...m, text, sessionToken: token } }];\n"
+        "jsCode": "const m = $('Limit 20 replies per hour').first().json;\nlet text = m.text;\ntry { const v = $input.first().json; if (typeof v.text === 'string' && v.audioUrl) text = v.text; } catch (e) {}\nconst token = $('Create session').first().json.token;\nreturn [{json:{...m,text,sessionToken:token}}];"
       },
       "id": "672b6fa8-dca6-4550-92f8-b9f9b0ceaa46",
       "name": "Prepare agent input",
@@ -289,7 +289,7 @@
     },
     {
       "parameters": {
-        "model": "llama-3.3-70b-versatile",
+        "model": "openai/gpt-oss-20b",
         "options": {
           "temperature": 0.2,
           "maxTokensToSample": 400
@@ -498,6 +498,139 @@
           "name": "Chatwoot (api_access_token)"
         }
       }
+    },
+    {
+      "id": "c07512a1-8854-438d-a5ca-de99247f25fd",
+      "name": "Voice eligible?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1620,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "2b66d4a0-367d-4438-9b94-ad5bf37b38ab",
+              "leftValue": "={{ $json.voiceEligible }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b5f7b612-24e4-4c49-afa3-47d8ba5c1c4f",
+      "name": "Download Chatwoot voice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        40
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.CHATWOOT_INTERNAL_URL + $json.voicePath }}",
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "voice"
+            }
+          }
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "f2b73596-2589-4b84-8703-8838700088c6",
+      "name": "Groq transcribe audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2060,
+        40
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "voice"
+            },
+            {
+              "name": "model",
+              "value": "whisper-large-v3-turbo"
+            },
+            {
+              "name": "response_format",
+              "value": "verbose_json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "REPLACE_groq_voice",
+          "name": "ClinicDesk Groq speech bearer"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "738e1e28-4b1e-4e9c-a803-ca9d61079e9f",
+      "name": "Voice transcript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        40
+      ],
+      "parameters": {
+        "jsCode": "const m = $('Check voice note').first().json;\nconst x = $input.first().json;\nconst duration = Number(x.duration);\nconst text = typeof x.text === 'string' ? x.text.trim().slice(0, 2000) : '';\nreturn [{json:{...m,text: text && Number.isFinite(duration) && duration > 0 && duration <= 60 ? 'voice message: ' + text : '[voice message could not be read or exceeds 60 seconds; please type your request]'}}];"
+      }
+    },
+    {
+      "id": "3ff05d83-e37d-4b73-9bd3-a9930131a9ea",
+      "name": "Voice unavailable",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2060,
+        220
+      ],
+      "parameters": {
+        "jsCode": "const m = $('Check voice note').first().json;\nreturn [{json:{...m,text:'[voice message could not be read; please type your request]'}}];"
+      }
     }
   ],
   "connections": {
@@ -611,22 +744,11 @@
       "main": [
         [
           {
-            "node": "Voice note to text",
+            "node": "Check voice note",
             "type": "main",
             "index": 0
           }
         ],
-        [
-          {
-            "node": "Prepare agent input",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Voice note to text": {
-      "main": [
         [
           {
             "node": "Prepare agent input",
@@ -726,14 +848,102 @@
           }
         ]
       ]
+    },
+    "Check voice note": {
+      "main": [
+        [
+          {
+            "node": "Voice eligible?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice eligible?": {
+      "main": [
+        [
+          {
+            "node": "Download Chatwoot voice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare agent input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Chatwoot voice": {
+      "main": [
+        [
+          {
+            "node": "Groq transcribe audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Voice unavailable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq transcribe audio": {
+      "main": [
+        [
+          {
+            "node": "Voice transcript",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Voice unavailable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice transcript": {
+      "main": [
+        [
+          {
+            "node": "Prepare agent input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice unavailable": {
+      "main": [
+        [
+          {
+            "node": "Prepare agent input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
   "settings": {
     "executionOrder": "v1",
     "timezone": "Asia/Karachi",
-    "saveDataSuccessExecution": "all",
-    "saveDataErrorExecution": "all"
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
   },
   "pinData": {},
   "meta": {

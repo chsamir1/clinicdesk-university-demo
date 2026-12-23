@@ -19,10 +19,11 @@ Create these and keep the exact names used in the workflow files (the importer a
 | ClinicDesk MCP bearer | Bearer Auth | a long random token shared by the MCP trigger and the MCP client |
 | Gemini (GEMINI_API_KEY) | Google Gemini (PaLM) API | `GEMINI_API_KEY` |
 | Groq (GROQ_API_KEY) | Groq API | `GROQ_API_KEY` |
+| ClinicDesk Groq speech bearer | Bearer Auth | Same Groq API key, as a bearer token |
 
 ## 2. Import the workflows
 
-n8n > Workflows > Import from file, in this order: `n8n/workflows/01` to `07`. Activate them after the credentials are mapped.
+n8n > Workflows > Import from file, in this order: `n8n/workflows/01` to `07`. Keep them inactive until credentials are mapped and the isolated synthetic environment is ready. Do not activate any scheduled or outgoing workflow against a personal WhatsApp session or real contacts.
 
 | File | Purpose | Requirements |
 |---|---|---|
@@ -54,7 +55,7 @@ The AI Agent node has 'Enable fallback model' on: Gemini is the main model and G
 
 ## 7. Voice notes (R-R02)
 
-The 'Voice note to text' node marks the place for the speech-to-text step. Use a provider the team already has (to verify, Section 5.1). The transcript is passed to the agent only; the API never stores it. Notes longer than 60 seconds get a request to type.
+The workflow now includes a guarded Chatwoot binary download and Groq Whisper transcription (whisper-large-v3-turbo). Map the Groq speech bearer credential. Set CLINICDESK_SYNTHETIC_VOICE_PHONE in n8n to a team-owned, explicitly approved demo number; if empty, voice transcription is disabled. Only fictional audio with known duration up to 60 seconds and known file size up to 10 MB is allowed. Signed Chatwoot blob paths are converted to internal proxy paths; arbitrary remote URLs are not fetched. Failed, unavailable or oversized audio asks the sender to type instead. The workflow disables successful, failed and manual execution retention; check the running instance retention policy as well. The voice path is implemented but has not been live-tested; keep the full assistant inactive until credentials and isolated synthetic channels are configured.
 
 ## 8. Bot test set (R-R03)
 
