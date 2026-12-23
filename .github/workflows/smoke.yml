@@ -15,6 +15,9 @@ permissions:
 
 jobs:
   smoke:
+    # A source-only repo is not a deployment. Enable automatic smoke checks
+    # only after a dedicated synthetic deployment and all test credentials exist.
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.CLINICDESK_SMOKE_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -27,6 +30,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Verify dedicated test deployment configuration
+        run: |
+          test -n "$SMOKE_BASE_URL" && test -n "$SMOKE_ADMIN_EMAIL" && test -n "$SMOKE_ADMIN_PASSWORD" && test -n "$SMOKE_PATIENT_EMAIL" || { echo "::error::Configure the dedicated synthetic smoke deployment URL and test secrets first."; exit 1; }
+          case "$SMOKE_BASE_URL" in https://*) ;; *) echo "::error::The deployed smoke target must use HTTPS."; exit 1;; esac
       - name: Wait for the new API version
         run: |
           want="${GITHUB_SHA::7}"
@@ -36,7 +43,8 @@ jobs:
             if [ "$got" = "$want" ]; then exit 0; fi
             sleep 15
           done
-          echo "::warning::Render did not report commit $want in 15 minutes; running the smoke set anyway."
+          echo "::error::The configured smoke deployment did not report commit $want; refusing to run writes against an older release."
+          exit 1
       - name: Smoke set (M-T04, M-T19, A-T01, B-T03, D-T01, C-T01, H-T02)
         run: node web/e2e/smoke.mjs
 
