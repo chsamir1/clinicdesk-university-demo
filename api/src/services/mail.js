@@ -24,7 +24,8 @@ function devMode() {
 }
 
 async function brevoTransport(message) {
-  if (devMode() && !env.brevoApiKey) {
+  // The local demo never sends real mail, even when a provider key is configured.
+  if (devMode()) {
     devOutbox.unshift({ ...message, at: new Date().toISOString() });
     devOutbox.length = Math.min(devOutbox.length, 50);
     return { messageId: `dev-${Date.now()}` };
@@ -66,7 +67,7 @@ async function brevoTransport(message) {
  * (L-R10): when MAIL_ALLOW_LIST is set, other recipients are refused.
  */
 export async function sendMail(message) {
-  if (env.mailAllowList.length) {
+  if (env.mailAllowList.length && !(transport === brevoTransport && devMode())) {
     const ok = env.mailAllowList.some((entry) =>
       entry.startsWith('@') ? message.to.endsWith(entry) : message.to === entry,
     );

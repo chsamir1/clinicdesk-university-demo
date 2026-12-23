@@ -5,7 +5,8 @@ import { env } from '../config/env.js';
 import { pingDb } from '../config/db.js';
 import { cloudinaryConfigured, files } from './integrations.js';
 
-const TIMEOUT = 3000;
+// Docker services share the university laptop and may start slowly.
+const TIMEOUT = env.isProduction ? 3000 : 10000;
 const SLOW_MS = 1500;
 let cached = null;
 let cachedAt = 0;
@@ -41,7 +42,7 @@ function defaultCheckers() {
     api: async () => true,
     database: () => pingDb(TIMEOUT),
     email: env.brevoApiKey
-      ? () => httpOk('https://api.brevo.com/v3/account', { 'api-key': env.brevoApiKey, accept: 'application/json' })
+      ? () => httpOk('https://api.brevo.com/v3/smtp/templates?limit=1', { 'api-key': env.brevoApiKey, accept: 'application/json' })
       : null,
     files: cloudinaryConfigured() ? () => files().ping() : null,
     chat: env.chatwoot.url ? () => httpOk(`${env.chatwoot.url}/api`) : null,

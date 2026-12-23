@@ -66,7 +66,7 @@ npm run dev                   # open the address Vite prints
 ```
 
 - The website always calls the API with relative `/api` paths; the dev server forwards them using `VITE_API_URL` from the ignored `.env` file. No address is written in source (Section 6.6, rules 1 and 2).
-- With `MAIL_DEV_OUTBOX=true` and no `BREVO_API_KEY`, emails (including one-time codes) are kept in memory and listed at `/api/dev/outbox`. This route never exists in production.
+- With `MAIL_DEV_OUTBOX=true` in development, even when Brevo is configured, emails (including one-time codes) are kept in memory and listed at `/api/dev/outbox`. This route never exists in production.
 - Staff login: `/staff/login`. Seed accounts are `SEED_ADMIN_EMAIL`, `dr.aamir@<SEED_STAFF_EMAIL_DOMAIN>` and `dr.bushra@...`; empty seed passwords are generated and printed once.
 
 ## Tests

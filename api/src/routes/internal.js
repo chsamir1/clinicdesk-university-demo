@@ -52,6 +52,21 @@ router.post('/internal/run-due', internalKey, async (_req, res) => {
   res.json({ ok: true, ...counts });
 });
 
+/** Local reminder schedule: only the dedicated fictional database and memory outbox. */
+router.post('/internal/run-due-demo', internalKey, async (_req, res) => {
+  let localMongo = false;
+  try {
+    const host = new URL(env.mongoUri).hostname;
+    localMongo = ['local-mongo', 'mongo'].includes(host);
+  } catch { /* Refuse invalid or remote database addresses. */ }
+  if (env.isProduction || !env.demoMode || !env.devOutbox || !localMongo
+    || env.dbName !== 'clinicdesk_local_demo' || env.n8nWhatsappWebhookUrl) {
+    return res.status(403).json({ error: 'Local demo scheduler is disabled.' });
+  }
+  const counts = await runDue(new Date());
+  return res.json({ ok: true, mode: 'local-outbox-only', ...counts });
+});
+
 /** WhatsApp result reported back by n8n after it called WAHA. */
 router.post(
   '/internal/notifications/:id/result',
