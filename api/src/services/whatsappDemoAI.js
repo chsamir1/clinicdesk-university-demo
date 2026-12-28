@@ -82,7 +82,7 @@ async function publicFaq(topic) {
     if(!doctors.length)return 'There are no available doctor profiles right now.';
     const rows=await Promise.all(doctors.map(async d=>{
       let next=null;
-      try { next=await nextFreeSlot(d,{settings:s}); } catch { /* A roster entry can still be shown if availability is unavailable. */ }
+      try { next=await nextFreeSlot(d,{settings:s}); } catch { /* Availability may be unavailable. */ }
       return d.name+' ('+d.specialty+', PKR '+d.feePkr+')'+(next?.startUtc?' — next '+formatPktDate(next.startUtc)+' '+formatPktTime(next.startUtc):'');
     }));
     return 'Here are the doctors and their next available times:\n'+rows.join('\n')+'\nTell me which doctor and date you prefer.';
@@ -133,9 +133,10 @@ async function cycle() {
       for (const c of conversations) {
         const data=await cw('/conversations/'+c.id+'/messages');
         const sorted=(data.payload||[]).filter(m=>m.message_type===0 || (m.message_type===1 && !m.private)).sort((a,b)=>Number(a.id)-Number(b.id));
-        const latest=sorted.at(-1);
-        // Never respond to old history, agent messages, notes, or a conversation already answered.
-        if(!isEligibleMessage(latest,since)) continue;
+        // Process consecutive new patient messages in order so follow-ups do not drop the previous turn.
+        const lastReply=sorted.findLastIndex(m=>m.message_type===1&&!m.private&&!/^ClinicDesk AI(?: \(demo\))?:/i.test(String(m.content||'')));
+        const pending=sorted.slice(lastReply+1).filter(m=>isEligibleMessage(m,since)).slice(0,5);
+        for(const latest of pending){
         const id='cw:'+account+':'+inbox+':'+latest.id;
         try {await ledger.insertOne({_id:id,at:new Date(),state:'claimed'});} catch(e) {if(e.code===11000)continue; throw e;}
         const topic=classify(latest.content);
@@ -146,12 +147,14 @@ async function cycle() {
             continue;
           }
           if(!Number.isFinite(await eligibleDemoPhoneSince(phone)))continue;
-          const action=await whatsappAction({phone,patientId:patient._id,conversation:c.id,message:latest.content,time:Number(latest.created_at)*1000});
+          const aiAllowed=temporaryWindowActive()&&!!await Appointment.exists({patientId:patient._id,contactPhone:phone,status:'booked',demoWhatsappConsent:true,demoAiConsent:true});
+          const action=await whatsappAction({phone,patientId:patient._id,conversation:c.id,message:latest.content,time:Number(latest.created_at)*1000,aiAllowed});
           const response=action?.reply || await replyFor(topic);
           if(!Number.isFinite(await eligibleDemoPhoneSince(phone)) && !(action?.changed && temporaryWindowActive()))continue;
           const message=await cw('/conversations/'+c.id+'/messages',{content:response,message_type:'outgoing',private:false});
           await ledger.updateOne({_id:id},{$set:{state:'accepted',chatwootMessageId:message.id||null}});
         } catch {await ledger.updateOne({_id:id},{$set:{state:'review_required'}});}
+        }
       }
     }
   } catch { /* Keep the booking API available when integrations are offline. */ }

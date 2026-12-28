@@ -32,6 +32,7 @@ export const schemas = {
       reason: reasonStr.optional(),
       emailOptIn: z.boolean().optional(),
       whatsappConsent: z.boolean().optional(),
+      aiConsent: z.boolean().optional(),
     })
     .strict(),
   waitlistBody: z
@@ -185,7 +186,7 @@ router.post('/bookings', validate({ body: schemas.bookingBody }), async (req, re
     throw badRequest('Please check: phone. Use a Pakistani mobile number such as 0300 1234567.', { fields: ['phone'] });
   }
   const { appt, doctor } = await createBooking(
-    { doctorId: b.doctorId, startUtc: b.start, name: b.name, phone: b.phone, email: b.email, reason: b.reason, whatsappConsent:b.whatsappConsent },
+    { doctorId: b.doctorId, startUtc: b.start, name: b.name, phone: b.phone, email: b.email, reason: b.reason, whatsappConsent:b.whatsappConsent, aiConsent:b.aiConsent },
     { source: 'web' },
   );
   if (b.emailOptIn) await Patient.updateOne({ _id: appt.patientId }, { $set: { emailOptIn: true } });

@@ -7,13 +7,15 @@ const email = process.env.CLINICDESK_DEMO_CONFIRM_EMAIL || '';
 const phones = (process.env.CLINICDESK_DEMO_CONFIRM_PHONE || '').split(',').map(s => s.trim()).filter(s => /^\+[1-9]\d{7,14}$/.test(s));
 const wahaKey = process.env.WAHA_API_KEY || '';
 
+// Maximum bounded local demo window (one calendar month, at most 31 days).
+const MAX_DEMO_WINDOW_MS = 31 * 24 * 60 * 60 * 1000;
 const windowStart=Date.parse(process.env.CLINICDESK_WA_DEMO_WINDOW_START || '');
 const windowEnd=Date.parse(process.env.CLINICDESK_WA_DEMO_WINDOW_END || '');
 export function temporaryWindowActive(now=Date.now()) {
   return env.demoMode && !env.isProduction && env.devOutbox && env.dbName==='clinicdesk_local_demo'
     && env.mongoUri==='mongodb://local-mongo:27017/clinicdesk_local_demo'
     && Number.isFinite(windowStart) && Number.isFinite(windowEnd)
-    && windowEnd>windowStart && windowEnd-windowStart<=10800000
+    && windowEnd>windowStart && windowEnd-windowStart<=MAX_DEMO_WINDOW_MS
     && Number(now)>=windowStart && Number(now)<windowEnd;
 }
 export function temporaryBookingEligible(recipient, createdAt, consent, now=Date.now()){
@@ -37,7 +39,7 @@ const mailEnd=Date.parse(process.env.CLINICDESK_EMAIL_WINDOW_END || '');
 export function temporaryEmailWindowActive(now=Date.now()){
   return env.demoMode && !env.isProduction && env.devOutbox && env.dbName==='clinicdesk_local_demo'
     && env.mongoUri==='mongodb://local-mongo:27017/clinicdesk_local_demo'
-    && Number.isFinite(mailStart)&&Number.isFinite(mailEnd)&&mailEnd>mailStart&&mailEnd-mailStart<=10800000
+    && Number.isFinite(mailStart)&&Number.isFinite(mailEnd)&&mailEnd>mailStart&&mailEnd-mailStart<=MAX_DEMO_WINDOW_MS
     && Number(now)>=mailStart&&Number(now)<mailEnd;
 }
 // The booking form explicitly asks for an email for transactional confirmation.
@@ -52,7 +54,7 @@ const cancelEnd=Date.parse(process.env.CLINICDESK_CANCEL_WINDOW_END || '');
 export function cancellationWindowActive(now=Date.now()){
   return env.demoMode && !env.isProduction && env.devOutbox && env.dbName==='clinicdesk_local_demo'
     && env.mongoUri==='mongodb://local-mongo:27017/clinicdesk_local_demo'
-    && Number.isFinite(cancelStart)&&Number.isFinite(cancelEnd)&&cancelEnd>cancelStart&&cancelEnd-cancelStart<=10800000
+    && Number.isFinite(cancelStart)&&Number.isFinite(cancelEnd)&&cancelEnd>cancelStart&&cancelEnd-cancelStart<=MAX_DEMO_WINDOW_MS
     && Number(now)>=cancelStart&&Number(now)<cancelEnd;
 }
 export function cancellationEmailEligible(recipient, createdAt, consent, now=Date.now(),bookingCreatedAt=createdAt){
@@ -66,7 +68,7 @@ const otpEnd=Date.parse(process.env.CLINICDESK_OTP_WINDOW_END || '');
 export function temporaryOtpWindowActive(now=Date.now()){
   return env.demoMode&&!env.isProduction&&env.devOutbox&&env.dbName==='clinicdesk_local_demo'
     && env.mongoUri==='mongodb://local-mongo:27017/clinicdesk_local_demo'
-    && Number.isFinite(otpStart)&&Number.isFinite(otpEnd)&&otpEnd>otpStart&&otpEnd-otpStart<=10800000
+    && Number.isFinite(otpStart)&&Number.isFinite(otpEnd)&&otpEnd>otpStart&&otpEnd-otpStart<=MAX_DEMO_WINDOW_MS
     && Number(now)>=otpStart&&Number(now)<otpEnd&&!!env.brevoApiKey&&!!env.mailFrom;
 }
 export function temporaryManualEmailEligible(recipient,createdAt,now=Date.now()){

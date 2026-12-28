@@ -106,6 +106,7 @@ export async function createBooking(input, { now = new Date(), source = 'web', a
         contactPhone: phoneE164,
         contactEmail: input.email || null,
         ...(typeof input.whatsappConsent === 'boolean' ? { demoWhatsappConsent: input.whatsappConsent } : {}),
+        demoAiConsent: input.aiConsent === true,
         feePkr: doctor.feePkr,
         history: [{ at: now, action: 'created', by: actor ? `${actor.role}:${actor._id}` : source }],
       });
@@ -158,13 +159,13 @@ export async function cancelBooking(appt, { by = 'patient', actor = null, now = 
   return updated;
 }
 
-export async function moveBooking(appt, newStartInput, { by = 'patient', actor = null, now = new Date() } = {}) {
+export async function moveBooking(appt, newStartInput, { by = 'patient', actor = null, now = new Date(), newDoctorId = appt.doctorId } = {}) {
   const settings = await getSettings();
   if (appt.status !== 'booked') throw unprocessable('BAD_STATUS', 'Only a booked appointment can be moved.');
   if (by === 'patient') checkCutoff(appt, settings, now);
-  const doctor = await activeDoctor(appt.doctorId);
+  const doctor = await activeDoctor(newDoctorId);
   const newStart = new Date(newStartInput);
-  if (newStart.getTime() === new Date(appt.startUtc).getTime()) {
+  if (String(doctor._id) === String(appt.doctorId) && newStart.getTime() === new Date(appt.startUtc).getTime()) {
     throw unprocessable('SAME_TIME', 'The booking is already at this time.');
   }
   checkWindow(newStart, settings, now, { skipLead: by === 'clinic' });
@@ -175,9 +176,11 @@ export async function moveBooking(appt, newStartInput, { by = 'patient', actor =
   let updated;
   try {
     updated = await Appointment.findOneAndUpdate(
-      { _id: appt._id, status: 'booked', startUtc: appt.startUtc },
+      { _id: appt._id, status: 'booked', startUtc: appt.startUtc, doctorId: appt.doctorId },
       {
         $set: {
+          doctorId: doctor._id,
+          feePkr: String(doctor._id) === String(appt.doctorId) ? appt.feePkr : doctor.feePkr,
           startUtc: newStart,
           endUtc: new Date(newStart.getTime() + doctor.slotMinutes * MINUTE),
           activeSlotKey: slotKey(doctor._id, newStart),
@@ -185,7 +188,7 @@ export async function moveBooking(appt, newStartInput, { by = 'patient', actor =
           arrivedAt: null,
         },
         $push: {
-          history: { at: now, action: 'moved', by: actor ? `${actor.role}:${actor._id}` : by, from: oldStart, to: newStart },
+          history: { at: now, action: String(doctor._id) === String(appt.doctorId) ? 'moved' : 'doctor_changed', by: actor ? `${actor.role}:${actor._id}` : by, from: oldStart, to: newStart, fromDoctorId: appt.doctorId, toDoctorId: doctor._id },
         },
       },
       { new: true },
@@ -197,7 +200,7 @@ export async function moveBooking(appt, newStartInput, { by = 'patient', actor =
   if (!updated) throw unprocessable('BAD_STATUS', 'Only a booked appointment can be moved.');
   publishBookingEvent('moved', updated);
   await notifyAppointment('booking_moved', updated, { stamp: newStart.toISOString() }).catch(() => {});
-  await notifyWaitlist(updated.doctorId, oldStart, { now }).catch(() => {});
+  await notifyWaitlist(appt.doctorId, oldStart, { now }).catch(() => {});
   return updated;
 }
 

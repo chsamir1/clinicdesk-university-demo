@@ -94,6 +94,8 @@ const historySchema = new Schema(
     by: String,
     from: Schema.Types.Mixed,
     to: Schema.Types.Mixed,
+    fromDoctorId: ObjectId,
+    toDoctorId: ObjectId,
   },
   { _id: false },
 );
@@ -120,6 +122,7 @@ const appointmentSchema = new Schema(
     contactName: { type: String, required: true },
     contactPhone: { type: String, required: true },
     demoWhatsappConsent: { type: Boolean, default: undefined },
+    demoAiConsent: { type: Boolean, default: false },
     contactEmail: { type: String, default: null, lowercase: true },
     feePkr: { type: Number, default: 0 },
     arrivedAt: { type: Date, default: null },
