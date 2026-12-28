@@ -24,6 +24,7 @@ import { audit, clearSettingsCache, getSettings, publishBookingEvent } from '../
 import { CHECKIN_EARLY, CHECKIN_LATE, readCheckinToken } from '../services/links.js';
 import { queueCampaign, retryNotification } from '../services/notifications.js';
 import { buildReport } from '../services/reports.js';
+import { whatsappInbox, sendWhatsAppInboxReply } from '../services/whatsappInbox.js';
 import { sseStream } from '../services/sse.js';
 import { resetDemoData } from '../services/seedData.js';
 import { hashPassword, passwordStr } from './auth.js';
@@ -43,6 +44,8 @@ import {
 
 export const router = Router();
 router.use('/admin', ...adminOnly);
+router.get('/admin/whatsapp-inbox', async (_req,res)=>{res.set('Cache-Control','no-store');res.json(await whatsappInbox());});
+router.post('/admin/whatsapp-inbox/:conversationId/reply', async (req,res)=>{const input=z.object({text:z.string().trim().min(1).max(500),requestId:z.string().uuid()}).strict().safeParse(req.body);if(!input.success)throw badRequest('Enter a valid reply of up to 500 characters.');res.json(await sendWhatsAppInboxReply(Number(req.params.conversationId),input.data.text,input.data.requestId));});
 
 const idParams = z.object({ id: objectId }).strict();
 const slotMinutes = z.union([z.literal(10), z.literal(15), z.literal(20), z.literal(30)], {

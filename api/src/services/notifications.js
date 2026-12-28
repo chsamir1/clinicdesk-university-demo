@@ -29,6 +29,7 @@ import { getSettings } from './core.js';
 import { calendarLink, checkinToken, unsubscribeLink, waitlistLeaveLink } from './links.js';
 import { emailsSentToday, htmlFromText, nextDayRelease, sendMail } from './mail.js';
 import { sendWhatsapp, whatsappConfigured } from './integrations.js';
+import { isLocalDemoConfirmation, sendLocalDemoEmail, sendLocalDemoWhatsapp } from './localDemoDelivery.js';
 
 export const MAX_TRIES = 3;
 export const RETRY_GAP = 30 * MINUTE;
@@ -96,7 +97,7 @@ async function createForChannels({ type, keyBase, base, email, phone, whatsappOp
     if (whatsappOptIn === false) {
       status = 'skipped';
       reason = 'opt-out';
-    } else if (!whatsappConfigured()) {
+    } else if (!whatsappConfigured() && !isLocalDemoConfirmation('whatsapp', type, phone, new Date())) {
       status = 'skipped';
       reason = 'n8n not installed';
     }
@@ -296,7 +297,20 @@ export async function dispatch(n, now = new Date()) {
         attachments: msg.attachments,
         tags: [claimed.type],
       });
+      // Keep a local copy, but also deliver new, expressly approved self demo bookings.
+      if (isLocalDemoConfirmation('email', claimed.type, msg.to, claimed.createdAt)) {
+        if (claimed.tries !== 1) return finish('skipped', { reason: 'Manual review required before repeating an external delivery' });
+        const sent = await sendLocalDemoEmail(msg, htmlFromText(msg.text, settings));
+        return finish('sent', { sentAt: new Date(), reason: '', providerMessageId: sent });
+      }
       return finish('sent', { sentAt: new Date(), reason: '', providerMessageId: result?.messageId || null });
+    }
+
+    // Local demo sends only new confirmations to the explicitly approved owner.
+    if (isLocalDemoConfirmation('whatsapp', claimed.type, msg.to, claimed.createdAt)) {
+      if (claimed.tries !== 1) return finish('skipped', { reason: 'Manual review required before repeating an external delivery' });
+      const sent = await sendLocalDemoWhatsapp(msg);
+      return finish('sent', { sentAt: new Date(), reason: '', providerMessageId: sent });
     }
 
     // WhatsApp through n8n (H-R07).

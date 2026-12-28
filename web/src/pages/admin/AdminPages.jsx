@@ -13,6 +13,7 @@ import { fmtDate, fmtDateTime, fmtTime, pktDateOf, todayPkt } from '../../lib/fo
 import { AuditPage, CampaignsPage, NotificationsPage, PatientDetail, PatientsPage, RequestsPage } from './AdminData.jsx';
 import { DoctorEdit, DoctorsPage, SettingsPage, TimeOffPage, UsersPage } from './AdminSetup.jsx';
 
+const WhatsAppInbox = lazy(() => import('./WhatsAppInbox.jsx'));
 const ReportsPage = lazy(() => import('../reports/ReportView.jsx'));
 
 export function useDoctorsList() {
@@ -44,6 +45,7 @@ function Dashboard() {
         <nav aria-label="Front desk shortcuts" className="clinic-admin-quick">
           <Link to="/admin/bookings" className="btn btn-primary btn-sm">Bookings <ArrowRight size={16} aria-hidden="true" /></Link>
           <Link to="/admin/checkin" className="btn btn-quiet btn-sm">Patient check-in</Link>
+          <Link to="/admin/whatsapp" className="btn btn-quiet btn-sm">WhatsApp inbox</Link>
           <Link to="/admin/doctors" className="btn btn-quiet btn-sm">Doctor schedules</Link>
         </nav>
       </section>
@@ -454,6 +456,7 @@ export default function AdminPages() {
       <Route path="patients/:id" element={<PatientDetail />} />
       <Route path="reports" element={<ReportsPage scope="admin" />} />
       <Route path="notifications" element={<NotificationsPage />} />
+      <Route path="whatsapp" element={<WhatsAppInbox />} />
       <Route path="campaigns" element={<CampaignsPage />} />
       <Route path="requests" element={<RequestsPage />} />
       <Route path="users" element={<UsersPage />} />

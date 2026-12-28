@@ -109,6 +109,7 @@ function HomeHero({ home, clinic }) {
           {tel && <a href={tel}><Phone size={15} aria-hidden="true" /> Call clinic</a>}
           {clinic?.mapUrl && <a href={clinic.mapUrl} target="_blank" rel="noopener noreferrer"><MapPin size={15} aria-hidden="true" /> Directions</a>}
           <Link to="/my-bookings"><ClipboardList size={15} aria-hidden="true" /> My bookings</Link>
+          <Link to="/admin/whatsapp"><MessageCircle size={15} aria-hidden="true" /> Staff WhatsApp inbox</Link>
         </div>
       </div>
       <AppointmentShowcase><AppointmentBoard home={home} /></AppointmentShowcase>
