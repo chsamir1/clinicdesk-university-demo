@@ -11,6 +11,7 @@ import { bookingView, cancelBooking, moveBooking } from '../services/bookings.js
 import { audit, getSettings } from '../services/core.js';
 import { calendarLink, checkinToken } from '../services/links.js';
 import { htmlFromText, sendMail } from '../services/mail.js';
+import { temporaryOtpWindowActive, sendLocalDemoOtp } from '../services/localDemoDelivery.js';
 import { notFound, tooMany, unauthorized } from '../utils/errors.js';
 import { hmac } from '../utils/misc.js';
 import { HOUR, MINUTE } from '../utils/time.js';
@@ -42,7 +43,7 @@ router.post('/patient/request-code', validate({ body: schemas.requestCode }), as
   }
   // 6 digits from a secure random generator (C-R02).
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-  await OtpCode.create({
+  const otpRecord=await OtpCode.create({
     email,
     codeHash: codeHash(email, code),
     expiresAt: new Date(now.getTime() + env.otpTtlMinutes * MINUTE),
@@ -52,7 +53,10 @@ router.post('/patient/request-code', validate({ body: schemas.requestCode }), as
     const settings = await getSettings();
     const text = `Your ${settings.clinicName} code is ${code}.\n\nIt works once and stops working in ${env.otpTtlMinutes} minutes. If you did not ask for it, you can ignore this email.`;
     try {
-      await sendMail({
+      if(temporaryOtpWindowActive()){
+        const messageId=await sendLocalDemoOtp({to:email,text,html:htmlFromText(text,settings)});
+        await OtpCode.updateOne({_id:otpRecord._id},{$set:{deliveryStatus:"sent",providerMessageId:messageId}});
+      } else await sendMail({
         to: email,
         subject: `Your code: ${code}`,
         text,
@@ -60,7 +64,8 @@ router.post('/patient/request-code', validate({ body: schemas.requestCode }), as
         tags: ['otp'],
       });
     } catch {
-      // The answer must be identical either way (C-R03); the failure is not shown.
+      // The answer must be identical either way (C-R03); never log OTP or address.
+      if(temporaryOtpWindowActive())await OtpCode.updateOne({_id:otpRecord._id},{$set:{deliveryStatus:"failed"}}).catch(()=>{});
     }
   }
   res.json({ message: CODE_SENT_MESSAGE });

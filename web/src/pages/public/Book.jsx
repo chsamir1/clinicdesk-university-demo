@@ -161,6 +161,7 @@ export function Book() {
         email: details.email.trim(),
         ...(details.reason.trim() ? { reason: details.reason.trim() } : {}),
         ...(details.emailOptIn ? { emailOptIn: true } : {}),
+        whatsappConsent: true,
       });
       const done = { ...booking, feeText: doctor?.feeText, clinicPhone: clinic.data?.phone };
       sessionStorage.setItem('cd_last_booking', JSON.stringify(done));
@@ -327,6 +328,7 @@ export function Book() {
 
       {step === 4 && doctor && (
         <section aria-label="Review" className="card card-pad">
+            <p className="text-sm text-muted mb-3">By confirming, you agree to receive booking confirmations at the email and WhatsApp number entered. Use your own contact details or the owner's permission. This is a university demo, not a real clinic.</p>
           <DoctorLine doctor={doctor} />
           <div className="dash my-4" />
           <dl className="kv ruled">

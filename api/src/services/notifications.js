@@ -29,7 +29,7 @@ import { getSettings } from './core.js';
 import { calendarLink, checkinToken, unsubscribeLink, waitlistLeaveLink } from './links.js';
 import { emailsSentToday, htmlFromText, nextDayRelease, sendMail } from './mail.js';
 import { sendWhatsapp, whatsappConfigured } from './integrations.js';
-import { isLocalDemoConfirmation, sendLocalDemoEmail, sendLocalDemoWhatsapp } from './localDemoDelivery.js';
+import { isLocalDemoConfirmation, sendLocalDemoEmail, sendLocalDemoWhatsapp, temporaryWindowActive } from './localDemoDelivery.js';
 
 export const MAX_TRIES = 3;
 export const RETRY_GAP = 30 * MINUTE;
@@ -79,7 +79,7 @@ async function insertOne(doc) {
  * Create one record per channel. WhatsApp is 'skipped' when the patient opted
  * out (H-R11) or n8n is not installed yet (H-R09).
  */
-async function createForChannels({ type, keyBase, base, email, phone, whatsappOptIn, dueAt, settings }) {
+async function createForChannels({ type, keyBase, base, email, phone, whatsappOptIn, dueAt, settings, demoWhatsappConsent=false, bookingCreatedAt }) {
   const created = [];
   if (email) {
     const doc = await insertOne({
@@ -97,7 +97,7 @@ async function createForChannels({ type, keyBase, base, email, phone, whatsappOp
     if (whatsappOptIn === false) {
       status = 'skipped';
       reason = 'opt-out';
-    } else if (!whatsappConfigured() && !isLocalDemoConfirmation('whatsapp', type, phone, new Date())) {
+    } else if (!whatsappConfigured() && !isLocalDemoConfirmation('whatsapp', type, phone, new Date(), demoWhatsappConsent, bookingCreatedAt)) {
       status = 'skipped';
       reason = 'n8n not installed';
     }
@@ -126,7 +126,9 @@ export async function notifyAppointment(type, appt, { stamp, fileId = null, disp
     base: { appointmentId: appt._id, patientId: appt.patientId, fileId },
     email: appt.contactEmail,
     phone: appt.contactPhone,
-    whatsappOptIn: patient ? patient.whatsappOptIn : true,
+    whatsappOptIn: appt.demoWhatsappConsent !== false && (patient ? patient.whatsappOptIn : true),
+    demoWhatsappConsent: appt.demoWhatsappConsent === true,
+    bookingCreatedAt: appt.createdAt,
     settings,
   });
   if (dispatchNow) await dispatchMany(created.filter((n) => n.status === 'queued'));
@@ -298,16 +300,16 @@ export async function dispatch(n, now = new Date()) {
         tags: [claimed.type],
       });
       // Keep a local copy, but also deliver new, expressly approved self demo bookings.
-      if (isLocalDemoConfirmation('email', claimed.type, msg.to, claimed.createdAt)) {
+      if (isLocalDemoConfirmation('email', claimed.type, msg.to, claimed.createdAt,msg.demoWhatsappConsent,msg.bookingCreatedAt)) {
         if (claimed.tries !== 1) return finish('skipped', { reason: 'Manual review required before repeating an external delivery' });
-        const sent = await sendLocalDemoEmail(msg, htmlFromText(msg.text, settings));
+        const sent = await sendLocalDemoEmail({...msg,deliveryType:claimed.type,notificationCreatedAt:claimed.createdAt}, htmlFromText(msg.text, settings));
         return finish('sent', { sentAt: new Date(), reason: '', providerMessageId: sent });
       }
       return finish('sent', { sentAt: new Date(), reason: '', providerMessageId: result?.messageId || null });
     }
 
     // Local demo sends only new confirmations to the explicitly approved owner.
-    if (isLocalDemoConfirmation('whatsapp', claimed.type, msg.to, claimed.createdAt)) {
+    if (isLocalDemoConfirmation('whatsapp', claimed.type, msg.to, claimed.createdAt,msg.demoWhatsappConsent,msg.bookingCreatedAt)) {
       if (claimed.tries !== 1) return finish('skipped', { reason: 'Manual review required before repeating an external delivery' });
       const sent = await sendLocalDemoWhatsapp(msg);
       return finish('sent', { sentAt: new Date(), reason: '', providerMessageId: sent });
@@ -360,10 +362,10 @@ async function buildMessage(n, settings) {
   if (!appt) return { skip: 'booking not found' };
   const patient = await Patient.findById(appt.patientId).lean();
   if (patient?.anonymised) return { skip: 'patient anonymised' };
-  if (n.channel === 'whatsapp' && patient && patient.whatsappOptIn === false) return { skip: 'opt-out' };
+  if (n.channel === 'whatsapp' && (appt.demoWhatsappConsent === false || (patient && patient.whatsappOptIn === false))) return { skip: 'opt-out' };
   const doctor = await Doctor.findById(appt.doctorId).lean();
   const when = `${formatPktDate(appt.startUtc)} at ${formatPktTime(appt.startUtc)}`;
-  const to = n.channel === 'email' ? patient?.email || appt.contactEmail : appt.contactPhone;
+  const to = n.channel === 'email' ? (['booking_confirmation','booking_cancelled','booking_moved'].includes(n.type) ? appt.contactEmail : patient?.email || appt.contactEmail) : appt.contactPhone;
   if (!to) return { skip: 'no address' };
   const manage = `${site()}/my-bookings`;
 
@@ -381,7 +383,9 @@ async function buildMessage(n, settings) {
         env.demoMode ? 'University demo only. This is not a medical appointment.' : `Your appointment at ${clinic} is booked.`,
         details,
         n.channel === 'email' ? `Show the attached QR code at reception when you arrive.\n\nAdd to calendar:\n${calendarLink(appt.reference)}` : '',
-        `${bold('Manage your booking')}\nMove or cancel up to ${settings.cutoffHours} hours before the visit:\n${manage}`,
+        n.channel === 'whatsapp' && temporaryWindowActive() && appt.demoWhatsappConsent === true
+          ? `${bold('Need help?')}\nJust reply here! I can help you book, check, reschedule or cancel appointments, find available slots and answer clinic questions.`
+          : `${bold('Manage your booking')}\nMove or cancel up to ${settings.cutoffHours} hours before the visit:\n${manage}`,
         settings.phone ? `Clinic contact: ${settings.phone}` : '',
         `Thank you for using ${clinic}.`,
       ].filter(Boolean).join('\n\n');
@@ -394,7 +398,7 @@ async function buildMessage(n, settings) {
               },
             ]
           : undefined;
-      return { to, subject: `Booking confirmed: ${appt.reference}`, text, attachments };
+      return { to, subject: `Booking confirmed: ${appt.reference}`, text, attachments, demoWhatsappConsent: appt.demoWhatsappConsent === true, bookingCreatedAt: appt.createdAt };
     }
     case 'reminder':
       if (appt.status !== 'booked') return { skip: 'booking not active' };
@@ -427,6 +431,8 @@ async function buildMessage(n, settings) {
       return {
         to,
         subject: `Booking cancelled: ${appt.reference}`,
+        demoWhatsappConsent: appt.demoWhatsappConsent === true,
+        bookingCreatedAt: appt.createdAt,
         text: `${clinic}: your appointment ${appt.reference} with ${doctor?.name} on ${when} has been cancelled${byClinic ? ' by the clinic. We are sorry for the trouble' : ''}. To book again: ${site()}/doctors.${contact}`,
       };
     }

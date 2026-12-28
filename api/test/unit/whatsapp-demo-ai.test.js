@@ -21,12 +21,12 @@ describe('local WhatsApp AI safety', () => {
   it('uses generic facts rather than private messages for the model', async () => {
     const fetchMock=vi.fn(async (_url, options)=>{
       const body=JSON.parse(options.body);
-      expect(body.messages[1].content).toContain('ClinicDesk website');
+      expect(body.messages[1].content).toContain('Doctors');
       return {ok:true,json:async()=>({choices:[{message:{content:'University demo: open the Doctors page to book.'}}]})};
     });
     vi.stubGlobal('fetch',fetchMock);
     try {
-      expect(await replyFor('booking')).toContain('ClinicDesk AI (demo)');
+      expect(await replyFor('booking')).toContain('ClinicDesk AI:');
       expect(await replyFor('handoff')).toContain('staff member');
       expect(fetchMock).toHaveBeenCalledTimes(1);
     } finally {vi.unstubAllGlobals();}

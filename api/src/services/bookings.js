@@ -105,6 +105,7 @@ export async function createBooking(input, { now = new Date(), source = 'web', a
         contactName: input.name,
         contactPhone: phoneE164,
         contactEmail: input.email || null,
+        ...(typeof input.whatsappConsent === 'boolean' ? { demoWhatsappConsent: input.whatsappConsent } : {}),
         feePkr: doctor.feePkr,
         history: [{ at: now, action: 'created', by: actor ? `${actor.role}:${actor._id}` : source }],
       });
@@ -142,7 +143,7 @@ export async function cancelBooking(appt, { by = 'patient', actor = null, now = 
   if (by === 'patient') checkCutoff(appt, settings, now);
   const status = by === 'clinic' ? 'cancelled_by_clinic' : 'cancelled_by_patient';
   const updated = await Appointment.findOneAndUpdate(
-    { _id: appt._id, status: 'booked' },
+    { _id: appt._id, status: 'booked', startUtc: appt.startUtc },
     {
       $set: { status, needsAttention: null },
       $unset: { activeSlotKey: 1 }, // the slot is free again at once (B-R10)
@@ -174,7 +175,7 @@ export async function moveBooking(appt, newStartInput, { by = 'patient', actor =
   let updated;
   try {
     updated = await Appointment.findOneAndUpdate(
-      { _id: appt._id, status: 'booked' },
+      { _id: appt._id, status: 'booked', startUtc: appt.startUtc },
       {
         $set: {
           startUtc: newStart,
@@ -216,7 +217,7 @@ export async function setStatus(appt, status, { actor = null, now = new Date() }
       throw unprocessable('NOT_STARTED', 'Visit has not started yet.');
     }
     const updated = await Appointment.findOneAndUpdate(
-      { _id: appt._id, status: 'booked' },
+      { _id: appt._id, status: 'booked', startUtc: appt.startUtc },
       {
         $set: { status, needsAttention: null },
         $push: { history: { at: now, action: status, by: actor ? `${actor.role}:${actor._id}` : 'system' } },

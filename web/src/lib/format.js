@@ -65,7 +65,7 @@ export const fee = (n) => `Rs ${Number(n || 0).toLocaleString('en-US')}`;
 export const STAMPS = {
   booked: { word: 'Booked', cls: 'stamp-booked' },
   completed: { word: 'Done', cls: 'stamp-done' },
-  no_show: { word: 'No-show', cls: 'stamp-noshow' },
+  no_show: { word: 'Missed appointment', cls: 'stamp-noshow' },
   cancelled_by_patient: { word: 'Cancelled', cls: 'stamp-cancelled' },
   cancelled_by_clinic: { word: 'Cancelled', cls: 'stamp-cancelled' },
   failed: { word: 'Failed', cls: 'stamp-failed' },

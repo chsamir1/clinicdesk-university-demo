@@ -1,0 +1,12 @@
+{
+  "id":"ClDeskWaAction01",
+  "name":"ClinicDesk: WhatsApp verified appointment actions",
+  "active":false,
+  "nodes":[
+    {"id":"5acf5c23-df7d-4456-8fec-425704371fc1","name":"WhatsApp action proposal","type":"n8n-nodes-base.webhook","typeVersion":2,"position":[0,0],"webhookId":"ae1def7c-1dc0-49dd-accd-9c073df35e23","parameters":{"httpMethod":"POST","path":"clinicdesk-local-action-router","responseMode":"lastNode","options":{}}},
+    {"id":"86ab861f-11ce-46af-be2f-4a6385e7089e","name":"Validate allowed action and explicit confirmation","type":"n8n-nodes-base.code","typeVersion":2,"position":[240,0],"parameters":{"jsCode":"const b=$input.first().json.body || {};\nconst action=String(b.action||'');\nconst stage=String(b.stage||'');\nconst allowed=['book','move','cancel','status'].includes(action);\nreturn [{json:{allowed:allowed&&(stage==='proposal'||(stage==='execute'&&b.verified===true&&b.confirmed===true&&action!=='status')),action,stage}}];"}},
+    {"id":"a2cd0365-6c15-4c54-84fc-9386fe065bd9","name":"Return action decision to ClinicDesk API","type":"n8n-nodes-base.code","typeVersion":2,"position":[480,0],"parameters":{"jsCode":"const {allowed,action,stage}=$input.first().json;\nreturn [{json:{allowed:allowed===true,action,stage}}];"}}
+  ],
+  "connections":{"WhatsApp action proposal":{"main":[[{"node":"Validate allowed action and explicit confirmation","type":"main","index":0}]]},"Validate allowed action and explicit confirmation":{"main":[[{"node":"Return action decision to ClinicDesk API","type":"main","index":0}]]}},
+  "settings":{"executionOrder":"v1","timezone":"Asia/Karachi","saveDataSuccessExecution":"all","saveDataErrorExecution":"all","saveManualExecutions":false}
+}

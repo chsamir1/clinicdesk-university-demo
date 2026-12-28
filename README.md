@@ -130,3 +130,9 @@ Names only; values never go into Git (M-R03). Full lists with comments: `api/.en
 ## Open items for the team
 
 These come from the SRS 'Open items' table and cannot be filled in by code: supervisor name, demo date, domain, GCP trial eligibility, the dedicated WhatsApp number and phone, the clinic WhatsApp number (Admin > Settings), photo source, the two reference sites for the design comparison, signed wireframes (U-R01), and every provider limit marked 'to verify' (Section 5.3).
+
+### WhatsApp appointment actions (local university demo)
+
+The local WhatsApp action worker matches an opted-in sender to their own booking. It can respond to natural booking, status, cancellation and rescheduling requests, read current doctor availability, suggest nearby free times and the next available date, and call the existing appointment service after an explicit affirmative reply. If multiple confirmed appointments match, it asks for the booking reference. Action state expires after ten minutes and approval cannot be reused.
+
+Import and publish `local-workflows/15-local-whatsapp-verified-actions.json` in the local n8n instance. Enable `CLINICDESK_ACTION_N8N=true` only after checking that the private workflow endpoint works. The backend sends only sanitized action/stage and confirmation flags to n8n; raw chats and contact details stay in the local app. External delivery windows must be explicitly configured in the ignored environment file, have a maximum duration of three hours, and default to disabled. No keys, live contacts or timestamps are included.

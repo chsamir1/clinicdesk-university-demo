@@ -5,11 +5,12 @@ import { Appointment, Patient, Doctor } from '../models/index.js';
 import { classify } from './whatsappDemoAI.js';
 import { maskPhone, maskPhonesInText } from '../utils/misc.js';
 import { AppError } from '../utils/errors.js';
+import { eligibleDemoPhones,eligibleDemoPhoneSince } from './localDemoDelivery.js';
 
 export async function whatsappInbox() {
   const token=process.env.CLINICDESK_WA_CHATWOOT_TOKEN || '';
   const cutoff=Date.parse(process.env.CLINICDESK_WA_AI_AFTER || '');
-  const phones=(process.env.CLINICDESK_DEMO_CONFIRM_PHONE || '').split(',').map(x=>x.trim()).filter(x=>/^\+[1-9]\d{7,14}$/.test(x));
+  const phones=await eligibleDemoPhones();
   if(!env.demoMode||env.isProduction||!env.devOutbox||env.dbName!=='clinicdesk_local_demo'||env.mongoUri!=='mongodb://local-mongo:27017/clinicdesk_local_demo'||!token||!Number.isFinite(cutoff)) {
     return {enabled:false,connected:false,threads:[]};
   }
@@ -24,6 +25,7 @@ export async function whatsappInbox() {
     const patients=await Patient.find({phoneE164:{$in:phones},whatsappOptIn:true,anonymised:{$ne:true}}).select('name phoneE164').lean();
     for(const patient of patients){
       const phone=patient.phoneE164;
+      const since=Math.max(cutoff,await eligibleDemoPhoneSince(phone));
       const appts=await Appointment.find({patientId:patient._id,contactPhone:phone}).select('reference doctorId startUtc status').sort({startUtc:-1}).limit(8).lean();
       const doctors=await Doctor.find({_id:{$in:appts.map(a=>a.doctorId)}}).select('name').lean();
       const byId=new Map(doctors.map(d=>[String(d._id),d.name]));
@@ -37,7 +39,7 @@ export async function whatsappInbox() {
         const rows=[];
         const staffRows=await mongoose.connection.db.collection('whatsapp_demo_ai_ledger').find({conversationId:t.id,state:'accepted',_id:/^staff:/},{projection:{chatwootMessageId:1}}).toArray();
         const staffIDs=new Set(staffRows.map(x=>x.chatwootMessageId));
-        for(const m of (data.payload||[]).filter(m=>Number(m.created_at)*1000>=cutoff).sort((a,b)=>a.id-b.id)){
+        for(const m of (data.payload||[]).filter(m=>Number(m.created_at)*1000>=since).sort((a,b)=>a.id-b.id)){
           if(typeof m.content!=='string')continue;
           const content=m.content.trim();
           const refs=bookings.filter(a=>content.toUpperCase().includes(a.reference)).map(a=>a.reference);
@@ -45,9 +47,9 @@ export async function whatsappInbox() {
           if(m.message_type!==0&&m.message_type!==1)continue;
           // Show only clinic-related text, not unrelated personal chats or private notes.
           const isConfirmation=content.includes('Appointment Confirmed') && refs.length>0;
-          const ai=content.startsWith('ClinicDesk AI (demo):');
+          const ai=m.message_type===1&&!m.private&&(content.startsWith('ClinicDesk AI (demo):')||content.startsWith('ClinicDesk AI:'));
           const staffReply=staffIDs.has(m.id);
-          const visible=staffReply||ai||isConfirmation||(m.message_type===0&&!m.private&&(refs.length>0||['booking','confirmation','doctors','cancel','greeting','thanks'].includes(topic)));
+          const visible=staffReply||ai||isConfirmation||(m.message_type===0&&!m.private&&(refs.length>0||['booking','confirmation','doctors','cancel','greeting','thanks','location','hours','contact','arrival','payment','fees','verification'].includes(topic)));
           if(!visible) {
             if(m.message_type===0&&!m.private)rows.push({id:m.id,at:m.created_at*1000,direction:'incoming',topic:'Staff review',text:'Message requires staff review. Open Chatwoot for full text.',refs:[]});
             continue;
@@ -67,7 +69,7 @@ export async function whatsappInbox() {
 
 export async function sendWhatsAppInboxReply(conversationId, text, requestId) {
   const token=process.env.CLINICDESK_WA_CHATWOOT_TOKEN || '';
-  const phones=(process.env.CLINICDESK_DEMO_CONFIRM_PHONE || '').split(',').map(x=>x.trim()).filter(x=>/^\+[1-9]\d{7,14}$/.test(x));
+  const phones=await eligibleDemoPhones();
   if(!env.demoMode||env.isProduction||!env.devOutbox||env.dbName!=='clinicdesk_local_demo'||env.mongoUri!=='mongodb://local-mongo:27017/clinicdesk_local_demo'||!token)throw new AppError(403,'DEMO_ONLY','Local demo inbox only.');
   if(!Number.isSafeInteger(conversationId)||conversationId<=0)throw new AppError(400,'BAD_CONVERSATION','Invalid conversation.');
   const base='http://chatwoot:3000/api/v1/accounts/1';
@@ -87,6 +89,7 @@ export async function sendWhatsAppInboxReply(conversationId, text, requestId) {
   try{await ledger.insertOne({_id:id,state:'claimed',at:new Date(),conversationId});}
   catch(e){if(e.code===11000){const prior=await ledger.findOne({_id:id});if(prior?.state==='accepted')return {accepted:true,id:prior.chatwootMessageId};throw new AppError(409,'REVIEW_REQUIRED','Previous send needs review. Check the conversation before retrying.');}throw e;}
   try{
+    if(!Number.isFinite(await eligibleDemoPhoneSince(phone)))throw new Error("Temporary messaging window expired");
     const sent=await fetch(base+'/conversations/'+conversationId+'/messages',{method:'POST',headers,body:JSON.stringify({content:text,message_type:'outgoing',private:false}),signal:AbortSignal.timeout(15000)});
     if(!sent.ok)throw new Error('Chatwoot returned an error');
     const d=await sent.json();if(!d.id)throw new Error('Missing message ID');

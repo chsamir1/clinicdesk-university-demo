@@ -119,6 +119,7 @@ const appointmentSchema = new Schema(
     reason: { type: String, default: '' },
     contactName: { type: String, required: true },
     contactPhone: { type: String, required: true },
+    demoWhatsappConsent: { type: Boolean, default: undefined },
     contactEmail: { type: String, default: null, lowercase: true },
     feePkr: { type: Number, default: 0 },
     arrivedAt: { type: Date, default: null },
@@ -154,6 +155,8 @@ const otpSchema = new Schema(
   {
     email: { type: String, required: true, lowercase: true },
     codeHash: { type: String, required: true },
+    deliveryStatus: { type: String, enum: ["sent","failed"], default: undefined },
+    providerMessageId: { type: String, default: undefined },
     attempts: { type: Number, default: 0 },
     expiresAt: { type: Date, required: true },
     usedAt: { type: Date, default: null },
