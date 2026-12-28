@@ -2,7 +2,7 @@
 const allowed=new Set(['move','cancel','book','status','availability','choose','unknown']);
 export function safeBookingText(value,stage=''){
   const text=String(value||'').trim();
-  if(!text||text.length>180)return null;
+  if(!text||text.length>180||['name','confirm','reference','executing'].includes(stage))return null;
   // Never transmit contact/identity details, credentials, medical content or links.
   if(/[\w.+-]+@[\w.-]+\.[a-z]{2,}|https?:\/\/|\bCD-[A-Z0-9]{6}\b|(?:\d[\s()+.-]?){7,}|\b(cnic|password|passcode|otp|pin|credit card|address|my name|i am called|i live|symptom|pain|medicine|dose|diagnos\w*|prescription|fever|bleeding|emergency|medical|report|condition|illness)\b/i.test(text))return null;
   if(!stage&&!/\b(appointment|booking|book|doctor|dr|cancel|reschedul\w*|resedul\w*|change|chnge|move|slot|availab\w*|time|date|visit|schedule|shift|postpone|push|switch|earlier|later|noon|morning|afternoon|evening|lunch|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|when|kal|subah|shaam|badal|tabdeel|chahiye)\b/i.test(text))return null;
@@ -17,7 +17,7 @@ export function validateBookingPlan(value,doctors){
   return {intent:value.intent,doctor:doctor?.name||null,date,time,period,changeDoctor:value.changeDoctor===true};
 }
 export function planToText(plan,stage){
-  if(!plan||plan.intent==='unknown'||stage==='confirm'||stage==='reference')return null;
+  if(!plan||plan.intent==='unknown'||['confirm','reference','name','executing'].includes(stage))return null;
   const detail=[plan.doctor,plan.date,plan.time,plan.period].filter(Boolean).join(' ');
   if(stage==='doctor')return plan.doctor?detail:null;
   if(stage==='date'||stage==='slot'){
@@ -31,7 +31,7 @@ export function planToText(plan,stage){
 }
 export async function interpretBookingLanguage(text,{state,doctors,today,key}){
   const safe=safeBookingText(text,state?.stage);
-  if(!safe||!key||['confirm','reference','executing'].includes(state?.stage))return null;
+  if(!safe||!key||['confirm','reference','executing','name'].includes(state?.stage))return null;
   try{
     const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
       method:'POST',headers:{Authorization:'Bearer '+key,'content-type':'application/json'},
