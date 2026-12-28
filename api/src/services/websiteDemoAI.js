@@ -53,7 +53,7 @@ async function cycle() {
       try { await ledger.insertOne({_id:id,at:new Date(),state:'claimed'}); }
       catch (error) { if (error.code === 11000) continue; throw error; }
       try {
-        const reply = topic === 'welcome' ? welcome : await replyFor(topic);
+        const reply = topic === 'welcome' ? welcome : await replyFor(topic,{channel:'web'});
         if (!temporaryOtpWindowActive()) continue;
         const message = await request('/conversations/' + c.id + '/messages',
           {content:reply,message_type:'outgoing',private:false});

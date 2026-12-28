@@ -18,7 +18,7 @@ describe('local WhatsApp AI safety', () => {
     expect(isEligibleMessage({...msg,private:true},t)).toBe(false);
     expect(isEligibleMessage({...msg,created_at:1},t)).toBe(false);
   });
-  it('uses generic facts rather than private messages for the model', async () => {
+  it('uses safe built-in booking replies without a provider', async () => {
     const fetchMock=vi.fn(async (_url, options)=>{
       const body=JSON.parse(options.body);
       expect(body.messages[1].content).toContain('Doctors');
@@ -28,7 +28,7 @@ describe('local WhatsApp AI safety', () => {
     try {
       expect(await replyFor('booking')).toContain('ClinicDesk AI:');
       expect(await replyFor('handoff')).toContain('staff member');
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).not.toHaveBeenCalled();
     } finally {vi.unstubAllGlobals();}
   });
 });

@@ -144,7 +144,7 @@ export async function cancelBooking(appt, { by = 'patient', actor = null, now = 
   if (by === 'patient') checkCutoff(appt, settings, now);
   const status = by === 'clinic' ? 'cancelled_by_clinic' : 'cancelled_by_patient';
   const updated = await Appointment.findOneAndUpdate(
-    { _id: appt._id, status: 'booked', startUtc: appt.startUtc },
+    { _id: appt._id, status: 'booked', startUtc: appt.startUtc, doctorId: appt.doctorId },
     {
       $set: { status, needsAttention: null },
       $unset: { activeSlotKey: 1 }, // the slot is free again at once (B-R10)
