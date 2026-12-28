@@ -29,13 +29,16 @@ function normalizeActionText(text){
 }
 export function actionIntent(text){
   const q=normalizeActionText(text);
-  if(!q||q.length>180||/\b(pain|symptoms?|medicine|emergency|prescription|fever|diagnos\w*)\b/.test(q))return null;
-  if(/\b(my bookings|my appointment status|check booking|booking status|when is my appointment|when is my booking|what time is my appointment|which doctor am i seeing|appointment ki date|meri appointment kab)\b/.test(q))return 'status';
+  if(!q||q.length>180||/\b(pain|symptoms?|medicine|emergency|prescription|fever|diagnos\w*|password|otp|medical reports?)\b/.test(q))return null;
+  if(/\b(do not|don't|dont|not|never|mat|nahi|nahin)\s+(cancel|reschedule|move|change|book)\b/.test(q))return null;
+  if(/\b(my bookings|which bookings i have|what bookings i have|which appointments i have|what appointments i have|which bookings do i have|what bookings do i have|what appointments do i have|list my bookings|show my bookings|show my appointments|my upcoming appointments|my appointment status|check booking|booking status|when is my appointment|when is my booking|what time is my appointment|which doctor am i seeing|appointment ki date|meri appointment kab|mera appointment kab|appointment ka time|appointment kis din|mer[iay] booking kab)\b/.test(q)&&!/\b(badal|tabdeel|move|change|reschedule|cancel|postpone|shift|delay)\b/.test(q))return 'status';
   if(/\b(how|can i|where|what|procedure)\b/.test(q)&&!/\b(please|for me|kar do|kr do|book me|cancel my|reschedule my)\b/.test(q))return null;
-  if(/\b(cancel|cancelled|cancel kar|cancel kr)\b/.test(q))return 'cancel';
-  if(/\b(reschedule|move|change|postpone|delay|tabdeel)\b/.test(q))return 'move';
-
-  if(/\b(book|booking|appointment|see a doctor|consultation)\b/.test(q))return 'book';
+  if(/\b(cancel|cancelled|call off|drop my appointment|remove my booking|mansookh|mansukh|khatam kar|cancel kar|cancel kr)\b/.test(q))return 'cancel';
+  if(/\b(reschedule|move|change|postpone|delay|shift|push back|bring forward|another time|different time|another date|different date|tabdeel|aage kar|ag[ae] kr|time badal|date badal|waqt badal)\b/.test(q))return 'move';
+  if(/\b(book|reserve|make an appointment|schedule me|schedule an appointment|appointment chahiye|appointment kar|appointment kr|appointment lag|appointment lagwa|appointment lagao|appointment lena|see a doctor|consultation chahiye)\b/.test(q))return 'book';
+  if(/\b(appointment|booking|visit)\b/.test(q)&&/\b(want|need|make|get|set|chahiye|karna|lena)\b/.test(q))return 'book';
+  if(/\b(appointment|booking|visit|slot)\b/.test(q)&&/\b(can't make|cant make|cannot make|can't come|cant come|cannot come|unable to come|not coming|won't be able|wont be able|busy|nahi aa|nahin aa)\b/.test(q))return 'clarify';
+  if(/\b(appointment|booking|slot|visit)\b/.test(q)&&/\b(earlier|later|tomorrow|kal|parson|next week|different day)\b/.test(q))return 'clarify';
   return null;
 }
 export function actionDate(text,now=new Date()){
@@ -88,7 +91,13 @@ function matchDoctor(text,doctors){
   return names.length===1?names[0]:null;
 }
 function slotClock(iso){const d=new Date(iso);return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d);}
-function matchSlot(text,slots){const t=actionTime(text);if(!t)return -1;const i=slots.findIndex(s=>slotClock(s)===t);return i;}
+function matchSlot(text,slots){
+  const t=actionTime(text);if(t)return slots.findIndex(s=>slotClock(s)===t);
+  const q=String(text||'').trim().toLowerCase();
+  const hour=q.match(/\b(?:at\s+)?(1[0-2]|[1-9])\s*(?:baj[ey]|bjy|works|is fine|theek|okay)\b/);
+  if(hour){const matched=slots.map((s,i)=>({i,t:slotClock(s)})).filter(x=>Number(x.t.slice(0,2))%12===Number(hour[1])%12&&x.t.endsWith(':00'));if(matched.length===1)return matched[0].i;}
+  return -1;
+}
 export function confirmedAction(text,state,now=Date.now()){
   const reply=String(text||'').trim().toUpperCase();
   return state?.stage==='confirm'&&Number(state.expiresAt)>Number(now)&&(['YES','YES PLEASE','YES DO IT','CONFIRM','CONFIRMED','HAAN','HAN','THEEK HAI','GO AHEAD','OKAY CONFIRM','OK CONFIRM','PLEASE CONFIRM'].includes(reply.replace(/[!.]+$/,''))||reply==='CONFIRM '+state.confirmCode);
@@ -115,6 +124,32 @@ async function matchedBooking(phone,patientId){
   if(rows.length!==1)return null;
   const accepted=await Notification.exists({appointmentId:rows[0]._id,type:'booking_confirmation',channel:'whatsapp',status:'sent',providerMessageId:{$exists:true,$nin:[null,'']}});
   return accepted?rows[0].reference:null;
+}
+async function upcomingForSender(phone,patientId){
+  const rows=await Appointment.find({patientId,contactPhone:phone,status:'booked',startUtc:{$gt:new Date()},demoWhatsappConsent:{$ne:false}}).select('reference doctorId startUtc').sort({startUtc:1}).limit(10).lean();
+  const doctors=await Doctor.find({_id:{$in:rows.map(a=>a.doctorId)}}).select('name').lean();
+  const names=new Map(doctors.map(d=>[String(d._id),d.name]));
+  return rows.map(a=>({reference:a.reference,doctor:names.get(String(a.doctorId))||'Doctor',start:new Date(a.startUtc).toISOString()}));
+}
+export function bookingList(rows){
+  if(!rows.length)return 'There are no upcoming booked appointments on this WhatsApp number.';
+  return 'Your upcoming appointments:\n'+rows.map(a=>'• '+a.doctor+' — '+dateText(a.start)+' ('+a.reference+')').join('\n');
+}
+export function selectOwnBooking(text,rows){
+  const q=String(text||'').trim().toLowerCase();
+  const ref=q.match(refPattern)?.[0]?.toUpperCase();
+  if(ref)return rows.find(a=>a.reference===ref)||null;
+  if(/^(the )?first( one| appointment| booking)?[.!]?$/.test(q))return rows[0]||null;
+  if(/^(the )?last( one| appointment| booking)?[.!]?$/.test(q))return rows.at(-1)||null;
+  const date=actionDate(text), time=actionTime(text);
+  const nq=normalizedName(text);
+  const named=rows.filter(a=>{
+    const n=normalizedName(a.doctor);
+    return nq.includes(n)||n.split(' ').some(w=>w.length>=4&&nq.split(' ').includes(w));
+  });
+  if(!date&&!time&&!named.length)return null;
+  const candidates=rows.filter(a=>(!date||actionDate(dateText(a.start))===date)&&(!time||slotClock(a.start)===time)&&(!named.length||named.some(n=>n.reference===a.reference)));
+  return candidates.length===1?candidates[0]:null;
 }
 async function freshPermission(phone,patientId){
   if(!temporaryWindowActive()||!Number.isFinite(await eligibleDemoPhoneSince(phone)))return false;
@@ -185,15 +220,31 @@ export async function whatsappAction({phone,patientId,conversation,message,time}
   if(state&&/\b(where is (the )?clinic|clinic address|opening hours|how much|fees|contact number|clinic phone)\b/i.test(text))return null;
   if(!state){
     const intent=actionIntent(text); if(!intent)return null;
+    if(intent==='clarify')return {reply:prefix+'Would you like me to move your appointment to another time, or cancel it instead?',changed:false};
     if(!await routeWithN8n(intent,'proposal'))return {reply:prefix+'The action workflow is temporarily unavailable. Please try again in a moment.',changed:false};
     state={action:intent,stage:'reference',requestedDate:actionDate(text),requestedTime:actionTime(text),requestedPeriod:actionPeriod(text)};
     const ref=text.match(refPattern)?.[0]?.toUpperCase() || await matchedBooking(phone,patientId);
-    if(!ref)return save({...state,message:'I could not choose a single confirmed booking on this number. Please reply with the reference from the booking you want to change.'});
+    if(!ref){
+      const rows=await upcomingForSender(phone,patientId);
+      if(intent==='status'){await clear();return {reply:prefix+bookingList(rows),changed:false};}
+      if(!rows.length)return {reply:prefix+bookingList(rows),changed:false};
+      return save({...state,selectingBooking:true,message:bookingList(rows)+'\nWhich appointment should I use? You can tell me the doctor, date, time or reference.'});
+    }
     state.reference=ref;
   }
   if(state.stage==='reference'){
+    if(state.selectingBooking||(!state.reference&&actionIntent(text)==='status')){
+      const rows=await upcomingForSender(phone,patientId);
+      if(actionIntent(text)==='status')return save({...state,selectingBooking:true,message:bookingList(rows)+'\nWhich appointment should I use for the change?'});
+      const picked=selectOwnBooking(text,rows);
+      if(!picked)return save({...state,message:bookingList(rows)+'\nTell me the doctor, date, time or reference of the appointment you mean.'});
+      state={...state,reference:picked.reference};
+    }
     const ref=(state.reference||text.match(refPattern)?.[0]||'').toUpperCase();
-    if(!refPattern.test(ref))return save({...state,message:'Please enter the booking reference from your confirmation message.'});
+    if(!refPattern.test(ref)){
+      const rows=await upcomingForSender(phone,patientId);
+      return save({...state,selectingBooking:true,message:bookingList(rows)+'\nWhich appointment do you mean?'});
+    }
     const own=await getOwned(ref,phone,patientId);
     if(!patientOwned(own,phone,patientId))return save({action:state.action,stage:'reference',message:'I could not match that reference to this WhatsApp number. Please check your confirmation and try again.'});
     const doctor=await Doctor.findById(own.doctorId).select('name active').lean();
@@ -206,8 +257,8 @@ export async function whatsappAction({phone,patientId,conversation,message,time}
     if(state.action==='move'){
       if(own.status!=='booked'){await clear();return {reply:prefix+'That appointment is not currently booked.',changed:false};}
       const next={...state,stage:'date',doctorId:String(own.doctorId)};
-      const chosen=actionDate(text)||state.requestedDate;
-      if(chosen){const d=await Doctor.findOne({_id:own.doctorId,active:true}).lean();if(d)return save(await chooseDate(next,d,chosen+' '+(actionTime(text)||state.requestedTime||'')));}
+      const chosen=state.selectingBooking?state.requestedDate:(actionDate(text)||state.requestedDate);
+      if(chosen){const d=await Doctor.findOne({_id:own.doctorId,active:true}).lean();if(d)return save(await chooseDate(next,d,chosen+' '+((state.selectingBooking?state.requestedTime:actionTime(text)||state.requestedTime)||'')));}
       return save({...next,message:'What date and time would you like to move '+ref+' to? For example tomorrow at 11 AM.'});
     }
     const doctors=await Doctor.find({active:true}).sort({name:1}).select('name _id').limit(12).lean();
