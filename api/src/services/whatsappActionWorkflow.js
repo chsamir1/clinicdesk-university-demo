@@ -15,8 +15,20 @@ const actionStore = () => mongoose.connection.db.collection('whatsapp_demo_actio
 const actionId = (phone,conversation) => crypto.createHash('sha256').update(phone+':'+conversation).digest('hex');
 const dateText = value => formatPktDate(new Date(value))+' at '+formatPktTime(new Date(value));
 
+function editDistance(a,b){
+  let prev=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){const row=[i];for(let j=1;j<=b.length;j++)row[j]=Math.min(row[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=row;}
+  return prev[b.length];
+}
+function normalizeActionText(text){
+  return String(text||'').trim().toLowerCase().replace(/\b[a-z]{5,15}\b/g,word=>{
+    if(word!=='reschedule'&&/^re[sc]/.test(word)&&editDistance(word,'reschedule')<=3)return 'reschedule';
+    if(word!=='cancel'&&/^can[cs]/.test(word)&&editDistance(word,'cancel')<=2)return 'cancel';
+    return word;
+  });
+}
 export function actionIntent(text){
-  const q=String(text||'').trim().toLowerCase();
+  const q=normalizeActionText(text);
   if(!q||q.length>180||/\b(pain|symptoms?|medicine|emergency|prescription|fever|diagnos\w*)\b/.test(q))return null;
   if(/\b(my bookings|my appointment status|check booking|booking status|when is my appointment|when is my booking|what time is my appointment|which doctor am i seeing|appointment ki date|meri appointment kab)\b/.test(q))return 'status';
   if(/\b(how|can i|where|what|procedure)\b/.test(q)&&!/\b(please|for me|kar do|kr do|book me|cancel my|reschedule my)\b/.test(q))return null;
@@ -30,6 +42,18 @@ export function actionDate(text,now=new Date()){
   const q=String(text||'').trim().toLowerCase();
   const iso=q.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
   if(iso){const date=new Date(iso+'T00:00:00Z');return Number.isFinite(+date)&&date.toISOString().slice(0,10)===iso?iso:null;}
+  const months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  const dayFirst=q.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+(20\d{2}))?\b/);
+  const monthFirst=q.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d{2}))?\b/);
+  if(dayFirst||monthFirst){
+    const d=Number(dayFirst?dayFirst[1]:monthFirst[2]), m=months.indexOf((dayFirst?dayFirst[2]:monthFirst[1]).slice(0,3))+1;
+    const explicit=dayFirst?dayFirst[3]:monthFirst[3], today=todayPkt(now);
+    let y=Number(explicit||today.slice(0,4));
+    const make=()=>String(y)+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+    if(!explicit&&make()<today)y++;
+    const value=make(), valid=new Date(value+'T00:00:00Z');
+    return Number.isFinite(+valid)&&valid.toISOString().slice(0,10)===value?value:null;
+  }
   if(/\b(day after tomorrow|parson|parso)\b/.test(q))return addDays(todayPkt(now),2);
   if(/\b(tomorrow|kal)\b/.test(q))return addDays(todayPkt(now),1);
   if(/\b(today|aaj)\b/.test(q))return todayPkt(now);
@@ -45,6 +69,17 @@ export function actionTime(text){
   const h24=q.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
   if(h24)return String(Number(h24[1])).padStart(2,'0')+':'+h24[2];
   return null;
+}
+export function actionPeriod(text){
+  const q=String(text||'').toLowerCase();
+  if(/\b(after\s*noon|afternoon|after\s+12(?:\s*pm)?|dopehar|dopahar)\b/.test(q))return 'afternoon';
+  if(/\b(morning|before noon|subah)\b/.test(q))return 'morning';
+  if(/\b(evening|shaam|sham)\b/.test(q))return 'evening';
+  return null;
+}
+export function slotsForPeriod(slots,period){
+  if(!period)return slots;
+  return slots.filter(s=>{const h=Number(slotClock(s).slice(0,2));return period==='morning'?h<12:period==='evening'?h>=17:h>=12&&h<17;});
 }
 function normalizedName(text){return String(text||'').toLowerCase().replace(/\b(dr|doctor)\.?\s*/g,' ').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim();}
 function matchDoctor(text,doctors){
@@ -113,6 +148,7 @@ async function chooseDate(state,doctor,raw){
   const free=async d=>(await getDay(doctor,d,{settings})).slots.filter(s=>s.state==='free').map(s=>s.startUtc.toISOString());
   let activeDate=date, allSlots=await free(date);
   const desired=actionTime(raw)||state.requestedTime;
+  const period=actionPeriod(raw)||state.requestedPeriod;
   const matched=desired?allSlots.find(s=>slotClock(s)===desired):null;
   if(matched)return confirmation({...state,stage:'slot',newStart:matched},(state.action==='move'?'Move '+state.reference+' to ':'Book a new appointment with ')+doctor.name+' on '+dateText(matched)+'?');
   // For a full day, find the next available day within the booking horizon.
@@ -124,9 +160,10 @@ async function chooseDate(state,doctor,raw){
     }
   }
   if(!allSlots.length)return {...state,stage:'date',requestedTime:null,message:'No slots on '+date+' or the next seven days. Would you prefer another date or another doctor?'};
-  const slots=nearestSlots(allSlots,desired);
-  const why=activeDate!==date?'That day is full. The next available date is '+activeDate+'. ':desired?'That exact time is unavailable. Nearby options are: ':'';
-  return {...state,stage:'slot',slots,requestedTime:null,message:why+'Available on '+activeDate+': '+slots.map(s=>formatPktTime(new Date(s))).join(', ')+'. Which time works for you?'};
+  const preferred=slotsForPeriod(allSlots,period);
+  const slots=nearestSlots(preferred.length?preferred:allSlots,desired);
+  const why=activeDate!==date?'That day is full. The next available date is '+activeDate+'. ':desired?'That exact time is unavailable. Nearby options are: ':period&&!preferred.length?'No '+period+' slots are free. Here are other options: ':period?'Here are the available '+period+' times: ':'';
+  return {...state,stage:'slot',slots,requestedTime:null,requestedPeriod:null,message:why+'Available on '+activeDate+': '+slots.map(s=>formatPktTime(new Date(s))).join(', ')+'. Which time works for you?'};
 }
 // All writes pass through the normal appointment service after the actual WhatsApp
 // sender and booking reference match. No raw chat or confirmation codes go to Groq.
@@ -149,7 +186,7 @@ export async function whatsappAction({phone,patientId,conversation,message,time}
   if(!state){
     const intent=actionIntent(text); if(!intent)return null;
     if(!await routeWithN8n(intent,'proposal'))return {reply:prefix+'The action workflow is temporarily unavailable. Please try again in a moment.',changed:false};
-    state={action:intent,stage:'reference',requestedDate:actionDate(text),requestedTime:actionTime(text)};
+    state={action:intent,stage:'reference',requestedDate:actionDate(text),requestedTime:actionTime(text),requestedPeriod:actionPeriod(text)};
     const ref=text.match(refPattern)?.[0]?.toUpperCase() || await matchedBooking(phone,patientId);
     if(!ref)return save({...state,message:'I could not choose a single confirmed booking on this number. Please reply with the reference from the booking you want to change.'});
     state.reference=ref;
@@ -190,7 +227,7 @@ export async function whatsappAction({phone,patientId,conversation,message,time}
     const i=slotNumber(text,state.doctorIds?.length||0);
     const selected=matchDoctor(text,doctors)||doctors.find(d=>String(d._id)===state.doctorIds?.[i]);
     if(!selected)return save({...state,message:'Which doctor would you like? Please tell me their name.'});
-    const next={...state,stage:'date',doctorId:String(selected._id),requestedTime:actionTime(text)||state.requestedTime};
+    const next={...state,stage:'date',doctorId:String(selected._id),requestedTime:actionTime(text)||state.requestedTime,requestedPeriod:actionPeriod(text)||state.requestedPeriod};
     const date=actionDate(text)||state.requestedDate;
     if(date)return save(await chooseDate(next,selected,date+' '+(next.requestedTime||'')));
     return save({...next,message:'Which date and time works for you? For example tomorrow at 10 AM.'});
